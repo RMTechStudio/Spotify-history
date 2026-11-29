@@ -6,6 +6,11 @@
   <title>RM SoundStats - 個人聽歌數據儀表板</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* 隱藏歌詞捲動條但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
 </head>
 <body class="bg-neutral-950 text-white min-h-screen font-sans p-4 md:p-6 pb-20">
 
@@ -38,34 +43,51 @@
   <!-- 主要儀表板區塊 -->
   <main id="dashboard" class="hidden max-w-5xl mx-auto space-y-6">
 
-    <!-- 目前正在播放（Now Playing）控制列 -->
-    <section class="bg-gradient-to-r from-neutral-900 via-neutral-900 to-emerald-950/50 p-4 md:p-5 rounded-2xl border border-neutral-800 flex flex-col sm:flex-row items-center justify-between gap-4">
-      <div class="flex items-center gap-4 w-full sm:w-auto overflow-hidden">
-        <div class="relative shrink-0">
-          <img id="npCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='%23262626'%3E%3Crect width='64' height='64'/%3E%3C/svg%3E" class="w-16 h-16 rounded-xl object-cover shadow-lg" />
-          <span id="npBadge" class="hidden absolute -top-1 -right-1 w-3.5 h-3.5 bg-green-400 rounded-full animate-pulse border-2 border-neutral-900"></span>
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="text-xs font-semibold tracking-wider text-green-400 uppercase mb-0.5" id="npStatus">目前無播放中裝置</div>
-          <div id="npTrack" class="font-bold text-base truncate">請先在 Spotify 播放任一歌曲</div>
-          <div id="npArtist" class="text-xs text-neutral-400 truncate mt-0.5">—</div>
-          <div class="w-full max-w-xs bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
-            <div id="npProgress" class="bg-green-400 h-full w-0 transition-all duration-500"></div>
+    <!-- 目前正在播放（Now Playing）＋ 佇列點歌列 -->
+    <section class="bg-gradient-to-r from-neutral-900 via-neutral-900 to-emerald-950/50 p-4 md:p-5 rounded-2xl border border-neutral-800 space-y-4">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div class="flex items-center gap-4 w-full sm:w-auto overflow-hidden">
+          <div class="relative shrink-0">
+            <img id="npCover" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' fill='%23262626'%3E%3Crect width='64' height='64'/%3E%3C/svg%3E" class="w-16 h-16 rounded-xl object-cover shadow-lg" />
+            <span id="npBadge" class="hidden absolute -top-1 -right-1 w-3.5 h-3.5 bg-green-400 rounded-full animate-pulse border-2 border-neutral-900"></span>
           </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-semibold tracking-wider text-green-400 uppercase mb-0.5" id="npStatus">目前無播放中裝置</div>
+            <div id="npTrack" class="font-bold text-base truncate">請先在 Spotify 播放任一歌曲</div>
+            <div id="npArtist" class="text-xs text-neutral-400 truncate mt-0.5">—</div>
+            <div class="w-full max-w-xs bg-neutral-800 h-1.5 rounded-full mt-2 overflow-hidden">
+              <div id="npProgress" class="bg-green-400 h-full w-0 transition-all duration-300"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 播放控制 ＋ 全螢幕歌詞按鈕 -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button id="prevBtn" title="上一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button id="playPauseBtn" title="播放/暫停" class="p-3.5 rounded-full bg-green-500 hover:bg-green-400 text-black active:scale-95 transition shadow-md">
+            <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="nextBtn" title="下一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+          <button id="fullscreenBtn" title="全螢幕歌詞看板" class="ml-1 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-green-400 border border-neutral-700 transition">
+            ⛶ 歌詞看板
+          </button>
         </div>
       </div>
 
-      <div class="flex items-center gap-3 shrink-0">
-        <button id="prevBtn" title="上一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-        </button>
-        <button id="playPauseBtn" title="播放/暫停" class="p-3.5 rounded-full bg-green-500 hover:bg-green-400 text-black active:scale-95 transition shadow-md">
-          <svg id="playIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-          <svg id="pauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-        </button>
-        <button id="nextBtn" title="下一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
-          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-        </button>
+      <!-- [功能3] 快速搜尋並加入播放佇列（Queue） -->
+      <div class="pt-3 border-t border-neutral-800/80">
+        <div class="flex gap-2">
+          <input id="queueInput" type="text" placeholder="搜尋歌名或歌手，一鍵插播進佇列..." class="flex-1 bg-neutral-950/80 border border-neutral-800 focus:border-green-500 outline-none rounded-xl px-3.5 py-2 text-sm" />
+          <button id="queueSearchBtn" class="bg-neutral-800 hover:bg-neutral-700 text-sm font-semibold px-4 py-2 rounded-xl transition shrink-0">
+            搜尋點歌
+          </button>
+        </div>
+        <div id="queueResults" class="hidden mt-2.5 space-y-2 max-h-60 overflow-y-auto"></div>
       </div>
     </section>
 
@@ -100,22 +122,88 @@
     </div>
   </main>
 
-  <!-- IG 限動海報預覽與儲存彈窗 -->
+  <!-- [功能4] IG 限動海報多主題預覽與儲存彈窗 -->
   <div id="posterModal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-neutral-900 border border-neutral-800 rounded-2xl max-w-sm w-full p-4 space-y-4">
+    <div class="bg-neutral-900 border border-neutral-800 rounded-2xl max-w-sm w-full p-4 space-y-3">
       <div class="flex justify-between items-center">
-        <span class="font-bold text-green-400">IG 限動分享海報（9:16）</span>
+        <span class="font-bold text-green-400">IG 限動海報（9:16）</span>
         <button id="closeModalBtn" class="text-neutral-400 hover:text-white text-sm px-2 py-1">✕ 關閉</button>
       </div>
-      <div class="rounded-xl overflow-hidden border border-neutral-800 max-h-[65vh] flex justify-center bg-black">
-        <img id="posterPreview" class="max-h-[65vh] w-auto object-contain" alt="Wrapped Poster" />
+
+      <!-- 主題切換按鈕 -->
+      <div class="grid grid-cols-3 gap-2 text-xs font-semibold">
+        <button data-theme="wrapped" class="theme-btn py-1.5 rounded-lg bg-green-500 text-black">經典綠紫</button>
+        <button data-theme="cyber" class="theme-btn py-1.5 rounded-lg bg-neutral-800 text-neutral-300">霓虹賽博</button>
+        <button data-theme="minimal" class="theme-btn py-1.5 rounded-lg bg-neutral-800 text-neutral-300">極簡純白</button>
       </div>
-      <div class="flex gap-2">
-        <button id="sharePosterBtn" class="flex-1 bg-green-500 hover:bg-green-400 text-black font-bold py-2.5 rounded-xl text-sm transition">
-          儲存 / 分享圖片
-        </button>
+
+      <div class="rounded-xl overflow-hidden border border-neutral-800 max-h-[60vh] flex justify-center bg-black">
+        <img id="posterPreview" class="max-h-[60vh] w-auto object-contain" alt="Wrapped Poster" />
       </div>
+
+      <button id="sharePosterBtn" class="w-full bg-green-500 hover:bg-green-400 text-black font-bold py-2.5 rounded-xl text-sm transition">
+        儲存 / 分享圖片
+      </button>
       <p class="text-[11px] text-neutral-400 text-center">iPhone 用戶也可直接長按上方圖片「儲存到照片」</p>
+    </div>
+  </div>
+
+  <!-- [功能5] 全螢幕展示模式 ＋ 即時同步歌詞看板 -->
+  <div id="fullscreenOverlay" class="hidden fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col overflow-hidden">
+    <!-- 背景模糊大封面 -->
+    <div id="fsBg" class="absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-125 pointer-events-none transition-all duration-700"></div>
+    <div class="absolute inset-0 bg-gradient-to-b from-black/50 via-black/60 to-black/90 pointer-events-none"></div>
+
+    <!-- 頂部關閉列 -->
+    <div class="relative z-10 flex justify-between items-center px-6 py-4">
+      <span class="text-xs font-bold tracking-widest text-green-400 uppercase">RM SOUNDSTATS • LIVE LYRICS</span>
+      <button id="closeFullscreenBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur">
+        ✕ 退出全螢幕
+      </button>
+    </div>
+
+    <!-- 主內容區：左側封面控制 ＋ 右側即時歌詞 -->
+    <div class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 pb-8 grid md:grid-cols-2 gap-8 items-center overflow-hidden">
+      <!-- 左側：專輯封面與進度控制 -->
+      <div class="flex flex-col items-center md:items-start text-center md:text-left space-y-5">
+        <img id="fsCover" src="" class="w-48 h-48 sm:w-64 sm:h-64 md:w-72 md:h-72 rounded-3xl object-cover shadow-2xl border border-white/10" />
+        <div class="w-full max-w-sm space-y-1">
+          <div id="fsTrack" class="text-2xl sm:text-3xl font-black truncate">尚未播放歌曲</div>
+          <div id="fsArtist" class="text-sm sm:text-base text-neutral-300 truncate">—</div>
+        </div>
+
+        <!-- 進度條與時間 -->
+        <div class="w-full max-w-sm space-y-1.5">
+          <div class="w-full bg-white/15 h-2 rounded-full overflow-hidden">
+            <div id="fsProgress" class="bg-green-400 h-full w-0 transition-all duration-300"></div>
+          </div>
+          <div class="flex justify-between text-xs text-neutral-400 font-mono">
+            <span id="fsTimeCur">0:00</span>
+            <span id="fsTimeTotal">0:00</span>
+          </div>
+        </div>
+
+        <!-- 控制鈕 -->
+        <div class="flex items-center gap-5">
+          <button id="fsPrevBtn" class="p-3 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
+            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button id="fsPlayPauseBtn" class="p-4 rounded-full bg-green-500 hover:bg-green-400 text-black active:scale-95 transition shadow-lg">
+            <svg id="fsPlayIcon" class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="fsPauseIcon" class="w-7 h-7 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="fsNextBtn" class="p-3 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
+            <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 右側：即時同步歌詞捲動區 -->
+      <div class="h-full max-h-[45vh] md:max-h-[72vh] flex flex-col justify-center overflow-hidden">
+        <div id="lyricsContainer" class="h-full overflow-y-auto no-scrollbar py-24 space-y-5 text-center md:text-left">
+          <p class="text-neutral-400 text-lg">播放歌曲後將自動載入同步歌詞...</p>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -132,10 +220,22 @@
     let genreChartInstance = null;
     let hourChartInstance = null;
     let nowPlayingTimer = null;
+    let smoothProgressTimer = null;
+
     let isCurrentlyPlaying = false;
+    let currentTrackId = null;
+    let trackProgressMs = 0;
+    let trackDurationMs = 0;
+    let lastSyncTimestamp = 0;
+
+    let parsedLyrics = []; // [{ time: 秒, text: 字串 }]
+    let activeLyricIndex = -1;
+
     let cachedSummary = { artists: [], tracks: [], topGenre: "Pop", peakHour: "21:00" };
+    let currentPosterTheme = "wrapped";
     let generatedPosterBlob = null;
 
+    // --- PKCE 驗證 ---
     function generateRandomString(length) {
       const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
       const values = crypto.getRandomValues(new Uint8Array(length));
@@ -209,41 +309,169 @@
       return text ? JSON.parse(text) : { ok: true };
     }
 
+    function formatMs(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const m = Math.floor(totalSec / 60);
+      const s = String(totalSec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    // --- 抓取並解析即時同步歌詞（LRCLIB） ---
+    function parseLRC(lrcText) {
+      const lines = lrcText.split("\n");
+      const result = [];
+      const timeRegex = /\[(\d{2}):(\d{2})\.(\d{2,3})\]/;
+      for (const line of lines) {
+        const match = timeRegex.exec(line);
+        if (match) {
+          const min = parseInt(match[1], 10);
+          const sec = parseInt(match[2], 10);
+          const ms = parseInt(match[3].padEnd(3, "0"), 10);
+          const time = min * 60 + sec + ms / 1000;
+          const text = line.replace(/\[.*?\]/g, "").trim();
+          if (text) result.push({ time, text });
+        }
+      }
+      return result;
+    }
+
+    async function loadLyricsForTrack(trackName, artistName, durationMs) {
+      const container = document.getElementById("lyricsContainer");
+      container.innerHTML = `<p class="text-neutral-400 text-lg animate-pulse">正在搜尋「${trackName}」的同步歌詞...</p>`;
+      parsedLyrics = [];
+      activeLyricIndex = -1;
+
+      try {
+        const params = new URLSearchParams({
+          track_name: trackName,
+          artist_name: artistName,
+          duration: Math.round(durationMs / 1000)
+        });
+        const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`);
+        let data = res.ok ? await res.json() : null;
+
+        if (!data || (!data.syncedLyrics && !data.plainLyrics)) {
+          const searchRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(trackName + " " + artistName)}`);
+          const list = searchRes.ok ? await searchRes.json() : [];
+          data = list.find(item => item.syncedLyrics) || list[0] || null;
+        }
+
+        if (data?.syncedLyrics) {
+          parsedLyrics = parseLRC(data.syncedLyrics);
+          container.innerHTML = parsedLyrics.map((l, idx) =>
+            `<p id="lyric-line-${idx}" class="lyric-line text-xl sm:text-2xl font-bold text-white/35 transition-all duration-300 leading-relaxed">${l.text}</p>`
+          ).join("");
+        } else if (data?.plainLyrics) {
+          container.innerHTML = data.plainLyrics.split("\n").map(line =>
+            `<p class="text-lg sm:text-xl font-semibold text-white/75 leading-relaxed">${line || "&nbsp;"}</p>`
+          ).join("");
+        } else {
+          container.innerHTML = `<p class="text-neutral-400 text-lg">目前資料庫尚無這首歌的歌詞</p>`;
+        }
+      } catch (e) {
+        container.innerHTML = `<p class="text-neutral-400 text-lg">歌詞載入失敗，請稍後再試</p>`;
+      }
+    }
+
+    function syncLyricHighlight(currentSec) {
+      if (!parsedLyrics.length) return;
+      let idx = -1;
+      for (let i = 0; i < parsedLyrics.length; i++) {
+        if (currentSec >= parsedLyrics[i].time - 0.2) {
+          idx = i;
+        } else {
+          break;
+        }
+      }
+      if (idx !== activeLyricIndex && idx >= 0) {
+        if (activeLyricIndex >= 0) {
+          const prevEl = document.getElementById(`lyric-line-${activeLyricIndex}`);
+          if (prevEl) {
+            prevEl.classList.remove("text-white", "scale-105");
+            prevEl.classList.add("text-white/35");
+          }
+        }
+        const curEl = document.getElementById(`lyric-line-${idx}`);
+        if (curEl) {
+          curEl.classList.remove("text-white/35");
+          curEl.classList.add("text-white", "scale-105");
+          curEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        activeLyricIndex = idx;
+      }
+    }
+
+    // --- 目前正在播放輪詢與平滑進度 ---
     async function updateNowPlaying(token) {
       try {
         const data = await fetchSpotify("/me/player/currently-playing", token);
         const statusEl = document.getElementById("npStatus");
         const badgeEl = document.getElementById("npBadge");
-        const playIcon = document.getElementById("playIcon");
-        const pauseIcon = document.getElementById("pauseIcon");
 
         if (!data || !data.item) {
           isCurrentlyPlaying = false;
           statusEl.textContent = "目前無播放中裝置";
           badgeEl.classList.add("hidden");
-          playIcon.classList.remove("hidden");
-          pauseIcon.classList.add("hidden");
+          togglePlayIcons(false);
           return;
         }
 
         isCurrentlyPlaying = Boolean(data.is_playing);
+        trackProgressMs = data.progress_ms || 0;
+        trackDurationMs = data.item.duration_ms || 0;
+        lastSyncTimestamp = Date.now();
+
         statusEl.textContent = isCurrentlyPlaying ? "NOW PLAYING • 正在播放" : "PAUSED • 已暫停";
         badgeEl.classList.toggle("hidden", !isCurrentlyPlaying);
-        playIcon.classList.toggle("hidden", isCurrentlyPlaying);
-        pauseIcon.classList.toggle("hidden", !isCurrentlyPlaying);
+        togglePlayIcons(isCurrentlyPlaying);
 
-        document.getElementById("npTrack").textContent = data.item.name;
-        document.getElementById("npArtist").textContent = (data.item.artists || []).map(a => a.name).join(", ");
-        const coverUrl = data.item.album?.images?.[1]?.url || data.item.album?.images?.[0]?.url;
-        if (coverUrl) document.getElementById("npCover").src = coverUrl;
+        const trackName = data.item.name;
+        const artistName = (data.item.artists || []).map(a => a.name).join(", ");
+        const coverUrl = data.item.album?.images?.[0]?.url || data.item.album?.images?.[1]?.url || "";
 
-        if (data.item.duration_ms > 0) {
-          const pct = Math.min(100, Math.round((data.progress_ms / data.item.duration_ms) * 100));
-          document.getElementById("npProgress").style.width = `${pct}%`;
+        document.getElementById("npTrack").textContent = trackName;
+        document.getElementById("npArtist").textContent = artistName;
+        document.getElementById("fsTrack").textContent = trackName;
+        document.getElementById("fsArtist").textContent = artistName;
+        document.getElementById("fsTimeTotal").textContent = formatMs(trackDurationMs);
+
+        if (coverUrl) {
+          document.getElementById("npCover").src = coverUrl;
+          document.getElementById("fsCover").src = coverUrl;
+          document.getElementById("fsBg").style.backgroundImage = `url('${coverUrl}')`;
+        }
+
+        // 切歌時自動載入新歌詞
+        if (data.item.id !== currentTrackId) {
+          currentTrackId = data.item.id;
+          loadLyricsForTrack(trackName, (data.item.artists?.[0]?.name || artistName), trackDurationMs);
         }
       } catch (e) {
         console.error(e);
       }
+    }
+
+    function togglePlayIcons(playing) {
+      document.getElementById("playIcon").classList.toggle("hidden", playing);
+      document.getElementById("pauseIcon").classList.toggle("hidden", !playing);
+      document.getElementById("fsPlayIcon").classList.toggle("hidden", playing);
+      document.getElementById("fsPauseIcon").classList.toggle("hidden", !playing);
+    }
+
+    function startSmoothProgressTicker() {
+      if (smoothProgressTimer) clearInterval(smoothProgressTimer);
+      smoothProgressTimer = setInterval(() => {
+        if (!trackDurationMs) return;
+        const elapsed = isCurrentlyPlaying ? (Date.now() - lastSyncTimestamp) : 0;
+        const estMs = Math.min(trackDurationMs, trackProgressMs + elapsed);
+        const pct = Math.min(100, (estMs / trackDurationMs) * 100);
+
+        document.getElementById("npProgress").style.width = `${pct}%`;
+        document.getElementById("fsProgress").style.width = `${pct}%`;
+        document.getElementById("fsTimeCur").textContent = formatMs(estMs);
+
+        syncLyricHighlight(estMs / 1000);
+      }, 250);
     }
 
     async function controlPlayback(action) {
@@ -259,6 +487,56 @@
       setTimeout(() => updateNowPlaying(token), 400);
     }
 
+    // --- [功能3] 搜尋歌曲並加入佇列（Queue） ---
+    async function searchForQueue() {
+      const query = document.getElementById("queueInput").value.trim();
+      const token = localStorage.getItem("sp_token");
+      const resultsBox = document.getElementById("queueResults");
+      if (!query || !token) return;
+
+      resultsBox.classList.remove("hidden");
+      resultsBox.innerHTML = `<div class="text-xs text-neutral-400 py-2">搜尋中...</div>`;
+
+      const data = await fetchSpotify(`/search?q=${encodeURIComponent(query)}&type=track&limit=5`, token);
+      const items = data?.tracks?.items || [];
+
+      if (!items.length) {
+        resultsBox.innerHTML = `<div class="text-xs text-neutral-400 py-2">找不到相關歌曲</div>`;
+        return;
+      }
+
+      resultsBox.innerHTML = items.map(t => `
+        <div class="flex items-center justify-between gap-3 bg-neutral-950/90 border border-neutral-800 p-2 rounded-xl">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img src="${t.album?.images?.[2]?.url || ''}" class="w-9 h-9 rounded object-cover shrink-0" />
+            <div class="min-w-0">
+              <div class="text-xs font-semibold truncate">${t.name}</div>
+              <div class="text-[11px] text-neutral-400 truncate">${t.artists.map(a => a.name).join(", ")}</div>
+            </div>
+          </div>
+          <button onclick="addToQueue('${t.uri}', this)" class="shrink-0 bg-green-500/20 hover:bg-green-500 hover:text-black text-green-400 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+            + 插播佇列
+          </button>
+        </div>
+      `).join("");
+    }
+
+    window.addToQueue = async function(uri, btnEl) {
+      const token = localStorage.getItem("sp_token");
+      if (!token) return;
+      btnEl.disabled = true;
+      btnEl.textContent = "加入中...";
+      const res = await fetchSpotify(`/me/player/queue?uri=${encodeURIComponent(uri)}`, token, "POST");
+      if (res?.error) {
+        btnEl.textContent = "請先開啟 Spotify";
+        btnEl.classList.replace("text-green-400", "text-red-400");
+      } else {
+        btnEl.textContent = "✓ 已加入佇列";
+        btnEl.classList.add("bg-green-500", "text-black");
+      }
+    };
+
+    // --- 渲染儀表板 ---
     async function loadDashboard(token) {
       document.getElementById("loginBtn").classList.add("hidden");
       document.getElementById("controls").classList.remove("hidden");
@@ -354,6 +632,43 @@
       };
     }
 
+    // --- [功能4] 多主題 IG 限動海報繪製 ---
+    const POSTER_THEMES = {
+      wrapped: {
+        stops: ["#064e3b", "#09090b", "#3b0764"],
+        glow1: "rgba(34, 197, 94, 0.18)",
+        glow2: "rgba(168, 85, 247, 0.18)",
+        cardBg: "rgba(24, 24, 27, 0.78)",
+        accent1: "#4ade80",
+        accent2: "#c084fc",
+        textMain: "#ffffff",
+        textSub: "#a1a1aa",
+        divider: "rgba(255,255,255,0.15)"
+      },
+      cyber: {
+        stops: ["#0f172a", "#020617", "#1e1b4b"],
+        glow1: "rgba(56, 189, 248, 0.22)",
+        glow2: "rgba(244, 63, 94, 0.20)",
+        cardBg: "rgba(15, 23, 42, 0.85)",
+        accent1: "#38bdf8",
+        accent2: "#fb7185",
+        textMain: "#f8fafc",
+        textSub: "#94a3b8",
+        divider: "rgba(56, 189, 248, 0.22)"
+      },
+      minimal: {
+        stops: ["#fafafa", "#f4f4f5", "#e4e4e7"],
+        glow1: "rgba(16, 185, 129, 0.14)",
+        glow2: "rgba(99, 102, 241, 0.12)",
+        cardBg: "rgba(255, 255, 255, 0.9)",
+        accent1: "#059669",
+        accent2: "#4f46e5",
+        textMain: "#18181b",
+        textSub: "#52525b",
+        divider: "rgba(24, 24, 27, 0.12)"
+      }
+    };
+
     function loadImageCORS(url) {
       return new Promise((resolve) => {
         if (!url) return resolve(null);
@@ -374,134 +689,127 @@
       ctx.fillText(str, x, y);
     }
 
-    async function generateStoryPoster() {
-      const btn = document.getElementById("exportBtn");
-      btn.textContent = "繪製中...";
-      btn.disabled = true;
+    async function renderPosterCanvas(themeKey = currentPosterTheme) {
+      currentPosterTheme = themeKey;
+      const t = POSTER_THEMES[themeKey] || POSTER_THEMES.wrapped;
 
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 1080;
-        canvas.height = 1920;
-        const ctx = canvas.getContext("2d");
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext("2d");
 
-        const bg = ctx.createLinearGradient(0, 0, 1080, 1920);
-        bg.addColorStop(0, "#064e3b");
-        bg.addColorStop(0.45, "#09090b");
-        bg.addColorStop(1, "#3b0764");
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, 1080, 1920);
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1920);
+      bg.addColorStop(0, t.stops[0]);
+      bg.addColorStop(0.5, t.stops[1]);
+      bg.addColorStop(1, t.stops[2]);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1080, 1920);
 
-        ctx.fillStyle = "rgba(34, 197, 94, 0.16)";
+      ctx.fillStyle = t.glow1;
+      ctx.beginPath();
+      ctx.arc(920, 220, 320, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = t.glow2;
+      ctx.beginPath();
+      ctx.arc(160, 1680, 360, 0, Math.PI * 2);
+      ctx.fill();
+
+      const rangeLabels = {
+        short_term: "LAST 4 WEEKS",
+        medium_term: "LAST 6 MONTHS",
+        long_term: "ALL TIME WRAPPED"
+      };
+      const rangeText = rangeLabels[document.getElementById("timeRange").value] || "MY WRAPPED";
+
+      ctx.fillStyle = t.accent1;
+      ctx.font = "bold 34px system-ui, sans-serif";
+      ctx.fillText(rangeText, 88, 140);
+
+      ctx.fillStyle = t.textMain;
+      ctx.font = "900 78px system-ui, sans-serif";
+      ctx.fillText("RM SoundStats", 88, 225);
+
+      const topArtist = cachedSummary.artists[0];
+      const heroImg = await loadImageCORS(topArtist?.images?.[0]?.url);
+
+      ctx.fillStyle = t.cardBg;
+      ctx.beginPath();
+      ctx.roundRect(80, 285, 920, 360, 36);
+      ctx.fill();
+
+      if (heroImg) {
+        ctx.save();
         ctx.beginPath();
-        ctx.arc(920, 220, 320, 0, Math.PI * 2);
+        ctx.roundRect(120, 325, 280, 280, 28);
+        ctx.clip();
+        ctx.drawImage(heroImg, 120, 325, 280, 280);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = t.accent1;
+        ctx.beginPath();
+        ctx.roundRect(120, 325, 280, 280, 28);
         ctx.fill();
-
-        ctx.fillStyle = "rgba(168, 85, 247, 0.16)";
-        ctx.beginPath();
-        ctx.arc(160, 1680, 360, 0, Math.PI * 2);
-        ctx.fill();
-
-        const rangeLabels = {
-          short_term: "LAST 4 WEEKS",
-          medium_term: "LAST 6 MONTHS",
-          long_term: "ALL TIME WRAPPED"
-        };
-        const rangeText = rangeLabels[document.getElementById("timeRange").value] || "MY WRAPPED";
-
-        ctx.fillStyle = "#4ade80";
-        ctx.font = "bold 34px system-ui, sans-serif";
-        ctx.fillText(rangeText, 88, 140);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "900 78px system-ui, sans-serif";
-        ctx.fillText("RM SoundStats", 88, 225);
-
-        const topArtist = cachedSummary.artists[0];
-        const heroImg = await loadImageCORS(topArtist?.images?.[0]?.url);
-
-        ctx.fillStyle = "rgba(24, 24, 27, 0.78)";
-        ctx.beginPath();
-        ctx.roundRect(80, 285, 920, 360, 36);
-        ctx.fill();
-
-        if (heroImg) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.roundRect(120, 325, 280, 280, 28);
-          ctx.clip();
-          ctx.drawImage(heroImg, 120, 325, 280, 280);
-          ctx.restore();
-        } else {
-          ctx.fillStyle = "#22c55e";
-          ctx.beginPath();
-          ctx.roundRect(120, 325, 280, 280, 28);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = "#4ade80";
-        ctx.font = "bold 28px system-ui, sans-serif";
-        ctx.fillText("#1 TOP ARTIST", 440, 395);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "900 54px system-ui, sans-serif";
-        drawTruncatedText(ctx, topArtist?.name || "—", 440, 468, 520);
-
-        ctx.fillStyle = "#a1a1aa";
-        ctx.font = "30px system-ui, sans-serif";
-        drawTruncatedText(ctx, `主打曲風：${cachedSummary.topGenre}`, 440, 535, 520);
-        drawTruncatedText(ctx, `活躍時段：${cachedSummary.peakHour}`, 440, 585, 520);
-
-        ctx.fillStyle = "#4ade80";
-        ctx.font = "bold 34px system-ui, sans-serif";
-        ctx.fillText("TOP ARTISTS", 88, 740);
-
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "bold 40px system-ui, sans-serif";
-        cachedSummary.artists.forEach((a, i) => {
-          drawTruncatedText(ctx, `${i + 1}.  ${a.name}`, 88, 808 + i * 68, 900);
-        });
-
-        ctx.strokeStyle = "rgba(255,255,255,0.15)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(88, 1165);
-        ctx.lineTo(992, 1165);
-        ctx.stroke();
-
-        ctx.fillStyle = "#c084fc";
-        ctx.font = "bold 34px system-ui, sans-serif";
-        ctx.fillText("TOP TRACKS", 88, 1235);
-
-        cachedSummary.tracks.forEach((t, i) => {
-          const yBase = 1305 + i * 86;
-          ctx.fillStyle = "#ffffff";
-          ctx.font = "bold 38px system-ui, sans-serif";
-          drawTruncatedText(ctx, `${i + 1}.  ${t.name}`, 88, yBase, 900);
-
-          ctx.fillStyle = "#a1a1aa";
-          ctx.font = "28px system-ui, sans-serif";
-          drawTruncatedText(ctx, `     ${(t.artists || []).map(ar => ar.name).join(", ")}`, 88, yBase + 38, 900);
-        });
-
-        ctx.fillStyle = "rgba(255,255,255,0.45)";
-        ctx.font = "28px system-ui, sans-serif";
-        ctx.fillText("Generated by RM SoundStats • cpmrm.github.io", 88, 1835);
-
-        const dataUrl = canvas.toDataURL("image/png");
-        document.getElementById("posterPreview").src = dataUrl;
-        canvas.toBlob((blob) => { generatedPosterBlob = blob; }, "image/png");
-
-        document.getElementById("posterModal").classList.remove("hidden");
-      } finally {
-        btn.textContent = "產生限動海報";
-        btn.disabled = false;
       }
+
+      ctx.fillStyle = t.accent1;
+      ctx.font = "bold 28px system-ui, sans-serif";
+      ctx.fillText("#1 TOP ARTIST", 440, 395);
+
+      ctx.fillStyle = t.textMain;
+      ctx.font = "900 54px system-ui, sans-serif";
+      drawTruncatedText(ctx, topArtist?.name || "—", 440, 468, 520);
+
+      ctx.fillStyle = t.textSub;
+      ctx.font = "30px system-ui, sans-serif";
+      drawTruncatedText(ctx, `主打曲風：${cachedSummary.topGenre}`, 440, 535, 520);
+      drawTruncatedText(ctx, `活躍時段：${cachedSummary.peakHour}`, 440, 585, 520);
+
+      ctx.fillStyle = t.accent1;
+      ctx.font = "bold 34px system-ui, sans-serif";
+      ctx.fillText("TOP ARTISTS", 88, 740);
+
+      ctx.fillStyle = t.textMain;
+      ctx.font = "bold 40px system-ui, sans-serif";
+      cachedSummary.artists.forEach((a, i) => {
+        drawTruncatedText(ctx, `${i + 1}.  ${a.name}`, 88, 808 + i * 68, 900);
+      });
+
+      ctx.strokeStyle = t.divider;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(88, 1165);
+      ctx.lineTo(992, 1165);
+      ctx.stroke();
+
+      ctx.fillStyle = t.accent2;
+      ctx.font = "bold 34px system-ui, sans-serif";
+      ctx.fillText("TOP TRACKS", 88, 1235);
+
+      cachedSummary.tracks.forEach((track, i) => {
+        const yBase = 1305 + i * 86;
+        ctx.fillStyle = t.textMain;
+        ctx.font = "bold 38px system-ui, sans-serif";
+        drawTruncatedText(ctx, `${i + 1}.  ${track.name}`, 88, yBase, 900);
+
+        ctx.fillStyle = t.textSub;
+        ctx.font = "28px system-ui, sans-serif";
+        drawTruncatedText(ctx, `     ${(track.artists || []).map(ar => ar.name).join(", ")}`, 88, yBase + 38, 900);
+      });
+
+      ctx.fillStyle = t.textSub;
+      ctx.font = "28px system-ui, sans-serif";
+      ctx.fillText("Generated by RM SoundStats • cpmrm.github.io", 88, 1835);
+
+      document.getElementById("posterPreview").src = canvas.toDataURL("image/png");
+      canvas.toBlob((blob) => { generatedPosterBlob = blob; }, "image/png");
     }
 
+    // --- 事件綁定 ---
     document.getElementById("loginBtn").onclick = redirectToSpotifyAuth;
     document.getElementById("logoutBtn").onclick = () => {
       if (nowPlayingTimer) clearInterval(nowPlayingTimer);
+      if (smoothProgressTimer) clearInterval(smoothProgressTimer);
       localStorage.removeItem("sp_token");
       localStorage.removeItem("code_verifier");
       location.reload();
@@ -515,7 +823,42 @@
     document.getElementById("playPauseBtn").onclick = () => controlPlayback("toggle");
     document.getElementById("nextBtn").onclick = () => controlPlayback("next");
 
-    document.getElementById("exportBtn").onclick = generateStoryPoster;
+    document.getElementById("fsPrevBtn").onclick = () => controlPlayback("prev");
+    document.getElementById("fsPlayPauseBtn").onclick = () => controlPlayback("toggle");
+    document.getElementById("fsNextBtn").onclick = () => controlPlayback("next");
+
+    document.getElementById("fullscreenBtn").onclick = () => {
+      document.getElementById("fullscreenOverlay").classList.remove("hidden");
+    };
+    document.getElementById("closeFullscreenBtn").onclick = () => {
+      document.getElementById("fullscreenOverlay").classList.add("hidden");
+    };
+
+    document.getElementById("queueSearchBtn").onclick = searchForQueue;
+    document.getElementById("queueInput").onkeydown = (e) => {
+      if (e.key === "Enter") searchForQueue();
+    };
+
+    document.getElementById("exportBtn").onclick = async () => {
+      const btn = document.getElementById("exportBtn");
+      btn.textContent = "繪製中...";
+      btn.disabled = true;
+      await renderPosterCanvas(currentPosterTheme);
+      document.getElementById("posterModal").classList.remove("hidden");
+      btn.textContent = "產生限動海報";
+      btn.disabled = false;
+    };
+
+    document.querySelectorAll(".theme-btn").forEach(btn => {
+      btn.onclick = async () => {
+        document.querySelectorAll(".theme-btn").forEach(b => {
+          b.className = "theme-btn py-1.5 rounded-lg bg-neutral-800 text-neutral-300";
+        });
+        btn.className = "theme-btn py-1.5 rounded-lg bg-green-500 text-black";
+        await renderPosterCanvas(btn.dataset.theme);
+      };
+    });
+
     document.getElementById("closeModalBtn").onclick = () => {
       document.getElementById("posterModal").classList.add("hidden");
     };
@@ -544,7 +887,8 @@
       if (token) {
         await loadDashboard(token);
         await updateNowPlaying(token);
-        nowPlayingTimer = setInterval(() => updateNowPlaying(token), 5000);
+        startSmoothProgressTicker();
+        nowPlayingTimer = setInterval(() => updateNowPlaying(token), 4000);
       }
     })();
   </script>
