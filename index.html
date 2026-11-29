@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>RM SoundStats - Spotify個人歌曲分析資料</title>
+  <title>RM SoundStats - Spotify個人聽歌統計資料</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -87,7 +87,7 @@
         <option value="long_term">所有時間</option>
       </select>
       <button id="exportBtn" class="bg-green-500 hover:bg-green-400 text-black font-semibold px-4 py-2 rounded-lg text-sm transition">
-        分享到限動
+        分享到限動生成post
       </button>
       <button id="logoutBtn" class="bg-neutral-800 hover:bg-neutral-700 text-neutral-300 px-3 py-2 rounded-lg text-sm">
         登出
@@ -120,7 +120,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
           <button id="prevBtn" title="上一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
           </button>
@@ -131,9 +131,31 @@
           <button id="nextBtn" title="下一首" class="p-2.5 rounded-full bg-neutral-800 hover:bg-neutral-700 active:scale-95 transition">
             <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
           </button>
-          <button id="fullscreenBtn" title="全螢幕歌詞看板" class="ml-1 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-green-400 border border-neutral-700 transition">
+          <!-- 伸縮式佇列檢視小按鈕（預設收合，不擋畫面） -->
+          <button id="toggleQueueListBtn" title="檢視即將播放佇列" class="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-200 border border-neutral-700 transition">
+            📋 佇列 <span id="queueArrow">▾</span>
+          </button>
+          <button id="fullscreenBtn" title="全螢幕歌詞看板" class="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-green-400 border border-neutral-700 transition">
             ⛶ 歌詞看板
           </button>
+        </div>
+      </div>
+
+      <!-- 伸縮展開的 Upcoming Queue 面板 -->
+      <div id="upcomingQueuePanel" class="hidden bg-neutral-950/85 border border-neutral-800/90 rounded-xl p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-green-400">接下來播放（Upcoming Queue）</span>
+          <div class="flex items-center gap-2">
+            <button id="refreshQueueBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 transition">
+              ↻ 重新整理
+            </button>
+            <button id="skipNextQueueBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-amber-300 transition">
+              ⏭ 跳過下一首
+            </button>
+          </div>
+        </div>
+        <div id="upcomingQueueList" class="space-y-1.5 max-h-48 overflow-y-auto text-xs text-neutral-400">
+          點開後載入佇列中...
         </div>
       </div>
 
@@ -347,7 +369,6 @@
             if (!keepScreenAwakeWanted) updateWakeLockUI(false);
           });
         } catch (err) {
-          // 省電模式或系統限制下可能會失敗，仍顯示狀態但不中斷程式
           updateWakeLockUI(false);
         }
       } else {
@@ -366,7 +387,6 @@
       updateWakeLockUI(false);
     }
 
-    // 切回 Safari 分頁時，若還在全螢幕看板內則自動重新鎖定防休眠
     document.addEventListener("visibilitychange", () => {
       const isOverlayOpen = !document.getElementById("fullscreenOverlay").classList.contains("hidden");
       if (document.visibilityState === "visible" && isOverlayOpen && keepScreenAwakeWanted) {
@@ -622,7 +642,45 @@
       } else if (action === "prev") {
         await fetchSpotify("/me/player/previous", token, "POST");
       }
-      setTimeout(() => updateNowPlaying(token), 400);
+      setTimeout(() => {
+        updateNowPlaying(token);
+        if (!document.getElementById("upcomingQueuePanel").classList.contains("hidden")) {
+          loadUpcomingQueue();
+        }
+      }, 450);
+    }
+
+    // --- 伸縮式 Upcoming Queue 檢視與跳過 ---
+    async function loadUpcomingQueue() {
+      const token = localStorage.getItem("sp_token");
+      const listEl = document.getElementById("upcomingQueueList");
+      if (!token) return;
+      listEl.innerHTML = `<div class="py-1 text-neutral-400">讀取佇列中...</div>`;
+
+      const data = await fetchSpotify("/me/player/queue", token);
+      if (!data || data.error) {
+        listEl.innerHTML = `<div class="py-1 text-neutral-400">目前沒有作用中的播放裝置或無法讀取佇列</div>`;
+        return;
+      }
+
+      const queueItems = (data.queue || []).slice(0, 8);
+      if (!queueItems.length) {
+        listEl.innerHTML = `<div class="py-1 text-neutral-400">目前沒有額外排隊的歌曲</div>`;
+        return;
+      }
+
+      listEl.innerHTML = queueItems.map((t, idx) => `
+        <div class="flex items-center justify-between gap-2.5 bg-neutral-900/90 border border-neutral-800/80 px-2.5 py-1.5 rounded-lg">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-[11px] text-neutral-500 font-mono w-4 shrink-0">${idx + 1}</span>
+            <img src="${t.album?.images?.[2]?.url || ''}" class="w-7 h-7 rounded object-cover shrink-0" />
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-neutral-100 truncate">${t.name}</div>
+              <div class="text-[10px] text-neutral-400 truncate">${(t.artists || []).map(a => a.name).join(", ")}</div>
+            </div>
+          </div>
+        </div>
+      `).join("");
     }
 
     // --- 搜尋歌曲並加入佇列 ---
@@ -671,6 +729,9 @@
       } else {
         btnEl.textContent = "✓ 已加入佇列";
         btnEl.classList.add("bg-green-500", "text-black");
+        if (!document.getElementById("upcomingQueuePanel").classList.contains("hidden")) {
+          setTimeout(loadUpcomingQueue, 350);
+        }
       }
     };
 
@@ -961,6 +1022,20 @@
     document.getElementById("prevBtn").onclick = () => controlPlayback("prev");
     document.getElementById("playPauseBtn").onclick = () => controlPlayback("toggle");
     document.getElementById("nextBtn").onclick = () => controlPlayback("next");
+
+    document.getElementById("toggleQueueListBtn").onclick = () => {
+      const panel = document.getElementById("upcomingQueuePanel");
+      const arrow = document.getElementById("queueArrow");
+      const isOpening = panel.classList.contains("hidden");
+      panel.classList.toggle("hidden");
+      arrow.textContent = isOpening ? "▴" : "▾";
+      if (isOpening) loadUpcomingQueue();
+    };
+    document.getElementById("refreshQueueBtn").onclick = loadUpcomingQueue;
+    document.getElementById("skipNextQueueBtn").onclick = async () => {
+      await controlPlayback("next");
+      setTimeout(loadUpcomingQueue, 500);
+    };
 
     document.getElementById("fsPrevBtn").onclick = () => controlPlayback("prev");
     document.getElementById("fsPlayPauseBtn").onclick = () => controlPlayback("toggle");
