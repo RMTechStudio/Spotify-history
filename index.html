@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>迷你版 Spotify Wrapped 數據儀表板</title>
+  <title>RM SoundStats - 個人聽歌數據儀表板</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
@@ -13,7 +13,7 @@
   <!-- 頂部導覽與控制列 -->
   <header class="max-w-5xl mx-auto flex flex-wrap justify-between items-center gap-4 mb-8">
     <div>
-      <h1 class="text-2xl font-bold text-green-400">My Spotify Wrapped</h1>
+      <h1 class="text-2xl font-bold text-green-400">RM SoundStats</h1>
       <p class="text-sm text-neutral-400">即時個人聽歌數據儀表板</p>
     </div>
 
@@ -71,12 +71,24 @@
   </main>
 
   <script>
-    const CLIENT_ID = "391e7a83edbc423ab7b1cf454854fde6"; 
+    const CLIENT_ID = "YOUR_CLIENT_ID"; // 請替換成你的 Spotify Client ID
     const REDIRECT_URI = window.location.origin + window.location.pathname;
     const SCOPES = "user-top-read user-read-recently-played";
 
     let genreChartInstance = null;
     let hourChartInstance = null;
+
+    // --- 手機畫面除錯框 ---
+    function setDebug(msg) {
+      let box = document.getElementById("debugBox");
+      if (!box) {
+        box = document.createElement("pre");
+        box.id = "debugBox";
+        box.className = "max-w-5xl mx-auto mt-6 p-3 rounded-xl bg-neutral-900 border border-neutral-800 text-xs text-amber-300 whitespace-pre-wrap break-all";
+        document.body.appendChild(box);
+      }
+      box.textContent = msg;
+    }
 
     // --- PKCE 驗證輔助函式 ---
     function generateRandomString(length) {
@@ -116,6 +128,11 @@
 
     async function getAccessToken(code) {
       const codeVerifier = localStorage.getItem("code_verifier");
+      if (!codeVerifier) {
+        setDebug("找不到 code_verifier（可能是無痕模式阻擋了 localStorage），請改用一般視窗再試。");
+        return null;
+      }
+
       const res = await fetch("https://accounts.spotify.com/api/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -131,8 +148,11 @@
       if (data.access_token) {
         localStorage.setItem("sp_token", data.access_token);
         window.history.replaceState({}, document.title, REDIRECT_URI);
+        return data.access_token;
+      } else {
+        setDebug("換取 Token 失敗：\n" + JSON.stringify(data, null, 2));
+        return null;
       }
-      return data.access_token;
     }
 
     async function fetchSpotify(endpoint, token) {
@@ -141,7 +161,8 @@
       });
       if (res.status === 401) {
         localStorage.removeItem("sp_token");
-        location.reload();
+        setDebug("Token 已過期（401），請按「登出」重新登入。");
+        return { error: { status: 401, message: "Token 已過期，請重新登入" } };
       }
       return res.json();
     }
@@ -152,99 +173,158 @@
       document.getElementById("controls").classList.remove("hidden");
       document.getElementById("dashboard").classList.remove("hidden");
 
-      const range = document.getElementById("timeRange").value;
-      const [artistsData, tracksData, recentData] = await Promise.all([
-        fetchSpotify(`/me/top/artists?time_range=${range}&limit=10`, token),
-        fetchSpotify(`/me/top/tracks?time_range=${range}&limit=10`, token),
-        fetchSpotify(`/me/player/recently-played?limit=50`, token)
-      ]);
+      setDebug("已取得 token，正在向 Spotify 抓取資料...");
 
-      // 1. 渲染歌手
-      document.getElementById("topArtists").innerHTML = artistsData.items.slice(0, 5).map((a, i) => `
-        <div class="flex items-center gap-3">
-          <span class="text-neutral-500 font-bold w-4">${i + 1}</span>
-          <img src="${a.images[2]?.url || ''}" class="w-11 h-11 rounded-full object-cover" />
-          <div class="truncate">
-            <div class="font-semibold truncate">${a.name}</div>
-            <div class="text-xs text-neutral-400 truncate">${a.genres.slice(0, 2).join(", ") || "流行音樂"}</div>
-          </div>
-        </div>
-      `).join("");
+      try {
+        const range = document.getElementById("timeRange").value;
+        const [artistsData, tracksData, recentData] = await Promise.all([
+          fetchSpotify(`/me/top/artists?time_range=${range}&limit=10`, token),
+          fetchSpotify(`/me/top/tracks?time_range=${range}&limit=10`, token),
+          fetchSpotify(`/me/player/recently-played?limit=50`, token)
+        ]);
 
-      // 2. 渲染單曲
-      document.getElementById("topTracks").innerHTML = tracksData.items.slice(0, 5).map((t, i) => `
-        <div class="flex items-center gap-3">
-          <span class="text-neutral-500 font-bold w-4">${i + 1}</span>
-          <img src="${t.album.images[2]?.url || ''}" class="w-11 h-11 rounded object-cover" />
-          <div class="truncate">
-            <div class="font-semibold truncate">${t.name}</div>
-            <div class="text-xs text-neutral-400 truncate">${t.artists.map(ar => ar.name).join(", ")}</div>
-          </div>
-        </div>
-      `).join("");
-
-      // 3. 統計曲風
-      const genreCounts = {};
-      artistsData.items.forEach(a => a.genres.forEach(g => genreCounts[g] = (genreCounts[g] || 0) + 1));
-      const topGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
-
-      if (genreChartInstance) genreChartInstance.destroy();
-      genreChartInstance = new Chart(document.getElementById("genreChart"), {
-        type: "doughnut",
-        data: {
-          labels: topGenres.map(g => g[0]),
-          datasets: [{
-            data: topGenres.map(g => g[1]),
-            backgroundColor: ["#22c55e", "#3b82f6", "#a855f7", "#f59e0b", "#ec4899", "#64748b"],
-            borderWidth: 0
-          }]
-        },
-        options: { plugins: { legend: { position: "right", labels: { color: "#d4d4d4" } } } }
-      });
-
-      // 4. 統計 24 小時聆聽時段
-      const hours = new Array(24).fill(0);
-      recentData.items.forEach(item => {
-        const h = new Date(item.played_at).getHours();
-        hours[h]++;
-      });
-
-      if (hourChartInstance) hourChartInstance.destroy();
-      hourChartInstance = new Chart(document.getElementById("hourChart"), {
-        type: "bar",
-        data: {
-          labels: hours.map((_, i) => `${i}時`),
-          datasets: [{ label: "播放次數", data: hours, backgroundColor: "#22c55e", borderRadius: 4 }]
-        },
-        options: {
-          maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { ticks: { color: "#a3a3a3", maxRotation: 0 } },
-            y: { ticks: { color: "#a3a3a3", stepSize: 1 }, beginAtZero: true }
-          }
+        if (artistsData?.error || tracksData?.error || recentData?.error) {
+          setDebug(
+            "Spotify API 回傳錯誤：\n" +
+            JSON.stringify({
+              artistsError: artistsData?.error,
+              tracksError: tracksData?.error,
+              recentError: recentData?.error
+            }, null, 2)
+          );
+          return;
         }
-      });
+
+        const artists = artistsData?.items || [];
+        const tracks = tracksData?.items || [];
+        const recents = recentData?.items || [];
+
+        setDebug(
+          `抓取完成！歌手筆數: ${artists.length}，` +
+          `單曲筆數: ${tracks.length}，` +
+          `近期播放筆數: ${recents.length}`
+        );
+
+        // 1. 渲染歌手
+        document.getElementById("topArtists").innerHTML = artists.length
+          ? artists.slice(0, 5).map((a, i) => `
+              <div class="flex items-center gap-3">
+                <span class="text-neutral-500 font-bold w-4">${i + 1}</span>
+                <img src="${a.images?.[2]?.url || a.images?.[0]?.url || ''}" class="w-11 h-11 rounded-full object-cover" />
+                <div class="truncate">
+                  <div class="font-semibold truncate">${a.name}</div>
+                  <div class="text-xs text-neutral-400 truncate">${(a.genres || []).slice(0, 2).join(", ") || "流行音樂"}</div>
+                </div>
+              </div>
+            `).join("")
+          : `<p class="text-sm text-neutral-400">此區間尚無歌手紀錄</p>`;
+
+        // 2. 渲染單曲
+        document.getElementById("topTracks").innerHTML = tracks.length
+          ? tracks.slice(0, 5).map((t, i) => `
+              <div class="flex items-center gap-3">
+                <span class="text-neutral-500 font-bold w-4">${i + 1}</span>
+                <img src="${t.album?.images?.[2]?.url || t.album?.images?.[0]?.url || ''}" class="w-11 h-11 rounded object-cover" />
+                <div class="truncate">
+                  <div class="font-semibold truncate">${t.name}</div>
+                  <div class="text-xs text-neutral-400 truncate">${(t.artists || []).map(ar => ar.name).join(", ")}</div>
+                </div>
+              </div>
+            `).join("")
+          : `<p class="text-sm text-neutral-400">此區間尚無單曲紀錄</p>`;
+
+        // 3. 統計曲風
+        const genreCounts = {};
+        artists.forEach(a => (a.genres || []).forEach(g => genreCounts[g] = (genreCounts[g] || 0) + 1));
+        const topGenres = Object.entries(genreCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+        if (genreChartInstance) genreChartInstance.destroy();
+        genreChartInstance = new Chart(document.getElementById("genreChart"), {
+          type: "doughnut",
+          data: {
+            labels: topGenres.length ? topGenres.map(g => g[0]) : ["尚無曲風標籤"],
+            datasets: [{
+              data: topGenres.length ? topGenres.map(g => g[1]) : [1],
+              backgroundColor: ["#22c55e", "#3b82f6", "#a855f7", "#f59e0b", "#ec4899", "#64748b"],
+              borderWidth: 0
+            }]
+          },
+          options: { plugins: { legend: { position: "right", labels: { color: "#d4d4d4" } } } }
+        });
+
+        // 4. 統計 24 小時聆聽時段
+        const hours = new Array(24).fill(0);
+        recents.forEach(item => {
+          if (item.played_at) {
+            const h = new Date(item.played_at).getHours();
+            hours[h]++;
+          }
+        });
+
+        if (hourChartInstance) hourChartInstance.destroy();
+        hourChartInstance = new Chart(document.getElementById("hourChart"), {
+          type: "bar",
+          data: {
+            labels: hours.map((_, i) => `${i}時`),
+            datasets: [{ label: "播放次數", data: hours, backgroundColor: "#22c55e", borderRadius: 4 }]
+          },
+          options: {
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: "#a3a3a3", maxRotation: 0 } },
+              y: { ticks: { color: "#a3a3a3", stepSize: 1 }, beginAtZero: true }
+            }
+          }
+        });
+
+      } catch (err) {
+        setDebug("程式發生例外錯誤：\n" + (err?.stack || err?.message || String(err)));
+      }
     }
 
     // --- 初始化與事件綁定 ---
     document.getElementById("loginBtn").onclick = redirectToSpotifyAuth;
-    document.getElementById("logoutBtn").onclick = () => { localStorage.removeItem("sp_token"); location.reload(); };
-    document.getElementById("timeRange").onchange = () => loadDashboard(localStorage.getItem("sp_token"));
+    document.getElementById("logoutBtn").onclick = () => {
+      localStorage.removeItem("sp_token");
+      localStorage.removeItem("code_verifier");
+      location.reload();
+    };
+    document.getElementById("timeRange").onchange = () => {
+      const token = localStorage.getItem("sp_token");
+      if (token) loadDashboard(token);
+    };
 
     document.getElementById("exportBtn").onclick = async () => {
       const canvas = await html2canvas(document.getElementById("dashboard"), { useCORS: true, backgroundColor: "#0a0a0a" });
       const link = document.createElement("a");
-      link.download = "my-spotify-wrapped.png";
+      link.download = "rm-soundstats.png";
       link.href = canvas.toDataURL();
       link.click();
     };
 
     (async () => {
-      const code = new URLSearchParams(window.location.search).get("code");
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get("code");
+      const authError = params.get("error");
       let token = localStorage.getItem("sp_token");
-      if (code) token = await getAccessToken(code);
-      if (token) loadDashboard(token);
+
+      if (authError) {
+        setDebug("Spotify 登入回傳錯誤：" + authError);
+        return;
+      }
+
+      if (code) {
+        setDebug("已取得授權 code，正在換取 access_token...");
+        token = await getAccessToken(code);
+        if (!token) return;
+      }
+
+      if (token) {
+        await loadDashboard(token);
+      } else {
+        setDebug(`準備就緒（目前 Redirect URI: ${REDIRECT_URI}），請點右上角連結 Spotify 帳號。`);
+      }
     })();
   </script>
 </body>
