@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>RM SoundStats - 個人聽歌數據儀表板</title>
+  <title>RM SoundStats - Spotify個人歌曲分析資料</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -205,7 +205,7 @@
     </div>
   </div>
 
-  <!-- 全螢幕歌詞看板（推薦橫向擺放於書桌或平板） -->
+  <!-- 全螢幕歌詞看板（含防螢幕休眠常亮） -->
   <div id="fullscreenOverlay" class="hidden fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col overflow-hidden">
     <div id="fsBg" class="absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-125 pointer-events-none transition-all duration-700"></div>
     <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/65 to-black/90 pointer-events-none"></div>
@@ -216,7 +216,7 @@
       <div class="space-y-1.5">
         <h2 class="text-2xl font-black tracking-wide">請將裝置轉為橫向</h2>
         <p class="text-sm text-neutral-300 max-w-xs mx-auto">
-          橫向模式最適合擺在書桌前讀書或用平板觀看，封面、進度與同步歌詞不會互相擠壓。
+          橫向模式最適合擺在書桌前讀書或用平板觀看，螢幕已自動開啟防休眠常亮。
         </p>
       </div>
       <div class="flex flex-wrap justify-center gap-3 pt-2">
@@ -233,7 +233,10 @@
     <div id="landscapeStage" class="relative z-10 flex-1 flex-col overflow-hidden">
       <div class="flex justify-between items-center gap-2 py-2 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <span class="text-xs font-bold tracking-widest text-green-400 uppercase truncate">RM SOUNDSTATS • LANDSCAPE</span>
+          <span class="text-xs font-bold tracking-widest text-green-400 uppercase truncate">RM SOUNDSTATS</span>
+          <button id="wakeLockToggleBtn" class="px-2.5 py-1 rounded-full bg-green-500/20 border border-green-500/40 text-green-300 text-[11px] font-semibold transition shrink-0">
+            ☀️ 螢幕常亮中
+          </button>
         </div>
         <button id="closeFullscreenBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur transition shrink-0">
           ✕ 退出看板
@@ -315,6 +318,61 @@
     let cachedSummary = { artists: [], tracks: [], topGenre: "Pop", peakHour: "21:00" };
     let currentPosterTheme = "wrapped";
     let generatedPosterBlob = null;
+
+    // --- 防螢幕休眠（Screen Wake Lock API） ---
+    let wakeLockSentinel = null;
+    let keepScreenAwakeWanted = true;
+
+    function updateWakeLockUI(active) {
+      const btn = document.getElementById("wakeLockToggleBtn");
+      if (!btn) return;
+      if (active) {
+        btn.textContent = "☀️ 螢幕常亮中";
+        btn.className = "px-2.5 py-1 rounded-full bg-green-500/20 border border-green-500/40 text-green-300 text-[11px] font-semibold transition shrink-0";
+      } else {
+        btn.textContent = "🌙 允許休眠";
+        btn.className = "px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-neutral-300 text-[11px] font-semibold transition shrink-0";
+      }
+    }
+
+    async function enableWakeLock() {
+      keepScreenAwakeWanted = true;
+      if ("wakeLock" in navigator) {
+        try {
+          if (wakeLockSentinel) return;
+          wakeLockSentinel = await navigator.wakeLock.request("screen");
+          updateWakeLockUI(true);
+          wakeLockSentinel.addEventListener("release", () => {
+            wakeLockSentinel = null;
+            if (!keepScreenAwakeWanted) updateWakeLockUI(false);
+          });
+        } catch (err) {
+          // 省電模式或系統限制下可能會失敗，仍顯示狀態但不中斷程式
+          updateWakeLockUI(false);
+        }
+      } else {
+        updateWakeLockUI(false);
+      }
+    }
+
+    async function disableWakeLock() {
+      keepScreenAwakeWanted = false;
+      if (wakeLockSentinel) {
+        try {
+          await wakeLockSentinel.release();
+        } catch (_) {}
+        wakeLockSentinel = null;
+      }
+      updateWakeLockUI(false);
+    }
+
+    // 切回 Safari 分頁時，若還在全螢幕看板內則自動重新鎖定防休眠
+    document.addEventListener("visibilitychange", () => {
+      const isOverlayOpen = !document.getElementById("fullscreenOverlay").classList.contains("hidden");
+      if (document.visibilityState === "visible" && isOverlayOpen && keepScreenAwakeWanted) {
+        enableWakeLock();
+      }
+    });
 
     // --- PKCE 驗證 ---
     function generateRandomString(length) {
@@ -890,6 +948,7 @@
     document.getElementById("logoutBtn").onclick = () => {
       if (nowPlayingTimer) clearInterval(nowPlayingTimer);
       if (smoothProgressTimer) clearInterval(smoothProgressTimer);
+      disableWakeLock();
       localStorage.removeItem("sp_token");
       localStorage.removeItem("code_verifier");
       location.reload();
@@ -911,15 +970,24 @@
       const overlay = document.getElementById("fullscreenOverlay");
       overlay.classList.add("hidden");
       overlay.classList.remove("allow-portrait");
+      disableWakeLock();
     }
 
     document.getElementById("fullscreenBtn").onclick = () => {
       const overlay = document.getElementById("fullscreenOverlay");
       overlay.classList.remove("hidden");
       overlay.classList.remove("allow-portrait");
+      enableWakeLock();
     };
     document.getElementById("continuePortraitBtn").onclick = () => {
       document.getElementById("fullscreenOverlay").classList.add("allow-portrait");
+    };
+    document.getElementById("wakeLockToggleBtn").onclick = () => {
+      if (keepScreenAwakeWanted && wakeLockSentinel) {
+        disableWakeLock();
+      } else {
+        enableWakeLock();
+      }
     };
     document.getElementById("exitFromPromptBtn").onclick = closeFullscreen;
     document.getElementById("closeFullscreenBtn").onclick = closeFullscreen;
