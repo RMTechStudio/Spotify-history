@@ -734,7 +734,7 @@
       const token = localStorage.getItem("sp_token");
       if (!token) return;
       btnEl.disabled = true;
-      btnEl.textContent = "加入中...";
+      btnEl.textContent = "✓ 已加入佇列";
       const res = await fetchSpotify(`/me/player/queue?uri=${encodeURIComponent(uri)}`, token, "POST");
       if (res?.error) {
         btnEl.textContent = "請先開啟 Spotify";
