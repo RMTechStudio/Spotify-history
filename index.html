@@ -10,76 +10,64 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-    /* 全螢幕看板安全區域與動態視窗高度 */
     #fullscreenOverlay {
       height: 100dvh;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-      padding-left: env(safe-area-inset-left);
-      padding-right: env(safe-area-inset-right);
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      padding-left: max(16px, env(safe-area-inset-left));
+      padding-right: max(16px, env(safe-area-inset-right));
     }
 
-    /* 手動強制橫向旋轉模式（鎖定直向也能橫著看） */
-    #fullscreenOverlay.force-landscape {
-      position: fixed;
-      top: 50%;
-      left: 50%;
-      width: 100dvh;
-      height: 100vw;
-      transform: translate(-50%, -50%) rotate(90deg);
-      transform-origin: center center;
-      padding: 12px 24px;
+    /* 預設（直向）：顯示轉向提示，隱藏橫向看板 */
+    #rotatePrompt {
+      display: flex;
+    }
+    #landscapeStage {
+      display: none;
     }
 
-    /* 手機真實橫向（landscape）或強制橫向時的雙欄布局 */
+    /* 使用者選擇「仍要直向看」時，改顯示直向看板 */
+    #fullscreenOverlay.allow-portrait #rotatePrompt {
+      display: none;
+    }
+    #fullscreenOverlay.allow-portrait #landscapeStage {
+      display: flex;
+    }
+
+    /* 橫向模式（手機轉橫或平板橫放）：直接顯示完整橫向雙欄看板 */
     @media (orientation: landscape) {
+      #rotatePrompt {
+        display: none !important;
+      }
+      #landscapeStage {
+        display: flex !important;
+      }
       #fsGrid {
-        grid-template-columns: minmax(240px, 38%) 1fr !important;
-        gap: 1.5rem !important;
-        align-items: center !important;
+        grid-template-columns: minmax(220px, 36%) 1fr;
+        grid-template-rows: 1fr;
+        gap: 1.75rem;
+        align-items: center;
       }
       #fsLeftCol {
-        flex-direction: column !important;
-        align-items: center !important;
-        text-align: center !important;
-        gap: 0.75rem !important;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 0.75rem;
       }
       #fsCover {
-        width: 132px !important;
-        height: 132px !important;
+        width: 132px;
+        height: 132px;
       }
       #fsInfoBox {
-        align-items: center !important;
-        text-align: center !important;
+        align-items: center;
+        text-align: center;
       }
       #fsLyricsWrapper {
-        height: 100% !important;
-        max-height: calc(100dvh - 76px) !important;
+        height: 100%;
+        max-height: calc(100dvh - 84px);
+        border-top: none;
+        padding-top: 0;
       }
-    }
-
-    #fullscreenOverlay.force-landscape #fsGrid {
-      grid-template-columns: minmax(220px, 38%) 1fr !important;
-      gap: 1.5rem !important;
-      align-items: center !important;
-    }
-    #fullscreenOverlay.force-landscape #fsLeftCol {
-      flex-direction: column !important;
-      align-items: center !important;
-      text-align: center !important;
-      gap: 0.75rem !important;
-    }
-    #fullscreenOverlay.force-landscape #fsCover {
-      width: 128px !important;
-      height: 128px !important;
-    }
-    #fullscreenOverlay.force-landscape #fsInfoBox {
-      align-items: center !important;
-      text-align: center !important;
-    }
-    #fullscreenOverlay.force-landscape #fsLyricsWrapper {
-      height: 100% !important;
-      max-height: calc(100vw - 72px) !important;
     }
   </style>
 </head>
@@ -217,68 +205,84 @@
     </div>
   </div>
 
-  <!-- 全螢幕展示模式（支援自動橫向＋手動強制橫轉） -->
+  <!-- 全螢幕歌詞看板（推薦橫向擺放於書桌或平板） -->
   <div id="fullscreenOverlay" class="hidden fixed inset-0 z-50 bg-neutral-950 text-white flex flex-col overflow-hidden">
     <div id="fsBg" class="absolute inset-0 bg-cover bg-center opacity-25 blur-3xl scale-125 pointer-events-none transition-all duration-700"></div>
     <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/65 to-black/90 pointer-events-none"></div>
 
-    <!-- 頂部控制列 -->
-    <div class="relative z-10 flex justify-between items-center px-5 py-3 shrink-0">
-      <span class="text-xs font-bold tracking-widest text-green-400 uppercase">RM SOUNDSTATS • LIVE LYRICS</span>
-      <div class="flex items-center gap-2">
-        <button id="rotateFsBtn" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-green-300 backdrop-blur transition">
-          ↻ 橫向模式
+    <!-- 直向時顯示的「轉向提示」 -->
+    <div id="rotatePrompt" class="relative z-20 flex-1 flex-col items-center justify-center text-center px-6 space-y-5">
+      <div class="text-6xl animate-bounce">📱↻</div>
+      <div class="space-y-1.5">
+        <h2 class="text-2xl font-black tracking-wide">請將裝置轉為橫向</h2>
+        <p class="text-sm text-neutral-300 max-w-xs mx-auto">
+          橫向模式最適合擺在書桌前讀書或用平板觀看，封面、進度與同步歌詞不會互相擠壓。
+        </p>
+      </div>
+      <div class="flex flex-wrap justify-center gap-3 pt-2">
+        <button id="continuePortraitBtn" class="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold transition">
+          仍要直向看
         </button>
-        <button id="closeFullscreenBtn" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur transition">
+        <button id="exitFromPromptBtn" class="px-4 py-2 rounded-full bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-neutral-300 transition">
           ✕ 退出
         </button>
       </div>
     </div>
 
-    <!-- 主內容區：直向為上方精簡資訊＋下方大歌詞；橫向為左封面控制＋右大歌詞 -->
-    <div id="fsGrid" class="relative z-10 flex-1 max-w-6xl w-full mx-auto px-5 pb-4 grid grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-2 md:grid-rows-1 gap-4 items-center overflow-hidden">
-      
-      <!-- 封面與播放控制區 -->
-      <div id="fsLeftCol" class="flex flex-row md:flex-col items-center gap-3.5 w-full">
-        <img id="fsCover" src="" class="w-20 h-20 sm:w-24 sm:h-24 md:w-64 md:h-64 rounded-2xl object-cover shadow-2xl border border-white/10 shrink-0" />
-        
-        <div id="fsInfoBox" class="flex-1 min-w-0 flex flex-col justify-center space-y-2 w-full">
-          <div class="min-w-0">
-            <div id="fsTrack" class="text-lg sm:text-xl md:text-3xl font-black truncate">尚未播放歌曲</div>
-            <div id="fsArtist" class="text-xs sm:text-sm md:text-base text-neutral-300 truncate">—</div>
-          </div>
-
-          <!-- 進度條與時間 -->
-          <div class="w-full space-y-1">
-            <div class="w-full bg-white/15 h-1.5 rounded-full overflow-hidden">
-              <div id="fsProgress" class="bg-green-400 h-full w-0 transition-all duration-300"></div>
-            </div>
-            <div class="flex justify-between text-[11px] text-neutral-400 font-mono">
-              <span id="fsTimeCur">0:00</span>
-              <span id="fsTimeTotal">0:00</span>
-            </div>
-          </div>
-
-          <!-- 控制鈕 -->
-          <div class="flex items-center justify-start md:justify-center gap-4 pt-0.5">
-            <button id="fsPrevBtn" class="p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
-              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
-            </button>
-            <button id="fsPlayPauseBtn" class="p-2.5 rounded-full bg-green-500 hover:bg-green-400 text-black active:scale-95 transition shadow-lg">
-              <svg id="fsPlayIcon" class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-              <svg id="fsPauseIcon" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-            </button>
-            <button id="fsNextBtn" class="p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
-              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-            </button>
-          </div>
+    <!-- 橫向／展開後的完整看板 -->
+    <div id="landscapeStage" class="relative z-10 flex-1 flex-col overflow-hidden">
+      <div class="flex justify-between items-center gap-2 py-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs font-bold tracking-widest text-green-400 uppercase truncate">RM SOUNDSTATS • LANDSCAPE</span>
         </div>
+        <button id="closeFullscreenBtn" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur transition shrink-0">
+          ✕ 退出看板
+        </button>
       </div>
 
-      <!-- 即時同步歌詞捲動區 -->
-      <div id="fsLyricsWrapper" class="h-full w-full overflow-hidden flex flex-col justify-center border-t border-white/10 md:border-t-0 pt-2 md:pt-0">
-        <div id="lyricsContainer" class="h-full overflow-y-auto no-scrollbar py-24 space-y-4 text-center md:text-left px-1">
-          <p class="text-neutral-400 text-base">播放歌曲後將自動載入同步歌詞...</p>
+      <div id="fsGrid" class="flex-1 max-w-6xl w-full mx-auto pb-2 grid grid-cols-1 grid-rows-[auto_1fr] gap-3 items-center overflow-hidden">
+        <!-- 封面與播放控制區 -->
+        <div id="fsLeftCol" class="flex flex-row items-center gap-3 w-full">
+          <img id="fsCover" src="" class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover shadow-2xl border border-white/10 shrink-0" />
+
+          <div id="fsInfoBox" class="flex-1 min-w-0 flex flex-col justify-center space-y-1.5 w-full">
+            <div class="min-w-0">
+              <div id="fsTrack" class="text-base sm:text-xl font-black truncate">尚未播放歌曲</div>
+              <div id="fsArtist" class="text-xs sm:text-sm text-neutral-300 truncate">—</div>
+            </div>
+
+            <!-- 進度條與時間 -->
+            <div class="w-full max-w-xs space-y-1">
+              <div class="w-full bg-white/15 h-1.5 rounded-full overflow-hidden">
+                <div id="fsProgress" class="bg-green-400 h-full w-0 transition-all duration-300"></div>
+              </div>
+              <div class="flex justify-between text-[11px] text-neutral-400 font-mono">
+                <span id="fsTimeCur">0:00</span>
+                <span id="fsTimeTotal">0:00</span>
+              </div>
+            </div>
+
+            <!-- 控制鈕 -->
+            <div class="flex items-center gap-3 pt-0.5">
+              <button id="fsPrevBtn" class="p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+              </button>
+              <button id="fsPlayPauseBtn" class="p-2.5 rounded-full bg-green-500 hover:bg-green-400 text-black active:scale-95 transition shadow-lg">
+                <svg id="fsPlayIcon" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg id="fsPauseIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+              </button>
+              <button id="fsNextBtn" class="p-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 即時同步歌詞捲動區 -->
+        <div id="fsLyricsWrapper" class="h-full w-full overflow-hidden flex flex-col justify-center border-t border-white/10 pt-2">
+          <div id="lyricsContainer" class="h-full overflow-y-auto no-scrollbar py-24 space-y-4 text-center md:text-left px-1">
+            <p class="text-neutral-400 text-base">播放歌曲後將自動載入同步歌詞...</p>
+          </div>
         </div>
       </div>
     </div>
@@ -903,19 +907,22 @@
     document.getElementById("fsPlayPauseBtn").onclick = () => controlPlayback("toggle");
     document.getElementById("fsNextBtn").onclick = () => controlPlayback("next");
 
-    document.getElementById("fullscreenBtn").onclick = () => {
-      document.getElementById("fullscreenOverlay").classList.remove("hidden");
-    };
-    document.getElementById("closeFullscreenBtn").onclick = () => {
+    function closeFullscreen() {
       const overlay = document.getElementById("fullscreenOverlay");
       overlay.classList.add("hidden");
-      overlay.classList.remove("force-landscape");
-    };
-    document.getElementById("rotateFsBtn").onclick = () => {
+      overlay.classList.remove("allow-portrait");
+    }
+
+    document.getElementById("fullscreenBtn").onclick = () => {
       const overlay = document.getElementById("fullscreenOverlay");
-      const isRotated = overlay.classList.toggle("force-landscape");
-      document.getElementById("rotateFsBtn").textContent = isRotated ? "↺ 恢復直向" : "↻ 橫向模式";
+      overlay.classList.remove("hidden");
+      overlay.classList.remove("allow-portrait");
     };
+    document.getElementById("continuePortraitBtn").onclick = () => {
+      document.getElementById("fullscreenOverlay").classList.add("allow-portrait");
+    };
+    document.getElementById("exitFromPromptBtn").onclick = closeFullscreen;
+    document.getElementById("closeFullscreenBtn").onclick = closeFullscreen;
 
     document.getElementById("queueSearchBtn").onclick = searchForQueue;
     document.getElementById("queueInput").onkeydown = (e) => {
