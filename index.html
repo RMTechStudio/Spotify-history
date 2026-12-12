@@ -1159,6 +1159,23 @@
 .rm-cell{aspect-ratio:1;border-radius:2px;background:#262626;min-height:8px}
 .rm-btn{background:var(--rm-accent);color:#000;font-weight:700;border-radius:999px;padding:8px 16px;font-size:14px}
 .rm-btn2{background:#2a2a2a;color:#fff;font-weight:600;border-radius:999px;padding:8px 16px;font-size:14px}
+/*rm-mobile-fix*/
+html,body{overflow-x:hidden;max-width:100%}
+#dashboard{width:100%;max-width:min(64rem,100%);box-sizing:border-box;min-width:0}
+#dashboard>*{max-width:100%;box-sizing:border-box;min-width:0}
+.rm-card,.rm-grid2,.rm-row,.rm-heatwrap,.rm-heat{box-sizing:border-box;max-width:100%;min-width:0}
+.rm-card{width:100%;overflow:hidden}
+.rm-grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.rm-grid2>*{min-width:0;max-width:100%}
+.rm-row{width:100%}
+.rm-name{flex:1 1 auto}
+.rm-name b,.rm-sub2{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.rm-rank{flex:0 0 auto}
+.rm-badge{flex:0 0 auto;max-width:42%;overflow:hidden;text-overflow:ellipsis}
+.rm-btn,.rm-btn2,.rm-input,input,select,textarea{box-sizing:border-box;max-width:100%;min-width:0}
+img,canvas,svg,video,table{max-width:100%}
+canvas{height:auto}
+@media(max-width:760px){.rm-grid2{grid-template-columns:minmax(0,1fr)}.rm-card{padding:14px}.rm-row{gap:8px}.rm-heat{grid-template-columns:repeat(24,minmax(0,1fr));gap:2px}.rm-title,.rm-sub{overflow-wrap:anywhere}}
 .rm-input{background:#262626;border:1px solid #404040;border-radius:10px;padding:8px 12px;color:#fff;font-size:14px}
 </style>
 <script>
@@ -1192,6 +1209,8 @@ function ensureSection(id,title,sub){
     if(sub)sec.appendChild(el('p','rm-sub',sub));
     var body=el('div');body.id=id+'Body';sec.appendChild(body);
     dash.appendChild(sec);}
+else if(sub){var _p=sec.querySelector('.rm-sub');if(_p)_p.textContent=sub;else sec.insertBefore(el('p','rm-sub',sub),document.getElementById(id+'Body'));}
+else if(sub===''){var _p2=sec.querySelector('.rm-sub');if(_p2)_p2.remove();}
   return document.getElementById(id+'Body');
 }
 RM.ensureSection=ensureSection;
