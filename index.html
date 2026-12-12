@@ -1892,8 +1892,9 @@ css.textContent=[
 '.rm-lc-label{display:block;margin:14px 0 8px;font-weight:700;font-size:14px;}',
 '.rm-lc-choices{display:grid;gap:8px;}',
 '.rm-lc-choice{width:100%;max-width:100%;box-sizing:border-box;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.45;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;}',
+  
 '.rm-lc-choice.rm-selected{border-color:var(--rm-accent,#1db954);background:rgba(29,185,84,.18);font-weight:700;}',
-'.rm-lc-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}',
+'.rm-lc-now-btn{flex:1;background:#1db954;color:#000;font-weight:700}.rm-lc-now-btn:disabled{opacity:.45;cursor:not-allowed}.rm-lc-choice.rm-now{border-color:#1db954}.rm-lc-now-tag{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;background:#1db954;color:#000;font-size:11px;font-weight:700;vertical-align:middle}','.rm-lc-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}',
 '.rm-lc-btn{flex:1 1 30%;min-width:0;box-sizing:border-box;padding:11px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:inherit;cursor:pointer;white-space:normal;overflow-wrap:anywhere;}',
 '.rm-lc-btn.rm-selected{border-color:var(--rm-accent,#1db954);background:var(--rm-accent,#1db954);color:#06130a;font-weight:800;}',
 '.rm-lc-btn.rm-primary{background:var(--rm-accent,#1db954);color:#06130a;font-weight:800;border-color:transparent;}',
@@ -1910,10 +1911,10 @@ var note=el('p','rm-lc-note','',panel);
 var canvas=el('canvas','rm-lc-canvas',null,panel);canvas.width=1080;canvas.height=1350;canvas.setAttribute('aria-label','歌詞卡片預覽，1080 乘 1350');
 el('span','rm-lc-label','選句（目前行前後各 2 行）',panel);
 var choices=el('div','rm-lc-choices',null,panel);
-var navRow=el('div','rm-lc-row',null,panel);
+var nowRow=el('div','rm-lc-row',null,panel);var nowBtn=el('button','rm-lc-btn rm-lc-now-btn','♪ 回到現在唱的那句',nowRow);nowBtn.type='button';nowBtn.id='rmLcNowBtn';var navRow=el('div','rm-lc-row',null,panel);
 var prevBtn=el('button','rm-lc-btn','上一句',navRow);prevBtn.type='button';
 var nextBtn=el('button','rm-lc-btn','下一句',navRow);nextBtn.type='button';
-var manualLabel=el('label','rm-lc-label','手動輸入一句歌詞',panel);manualLabel.htmlFor='rmLcManual';
+var nowIdx=-1,nowTimer=null;function liveIndex(){var cur=-1;try{cur=(typeof activeLyricIndex==='number')?activeLyricIndex:-1;}catch(e){}return cur;}function syncNowBtn(){var ok=hasSynced();nowBtn.disabled=!ok;nowBtn.title=ok?'跳到目前正在唱的那句':'目前沒有同步歌詞，無法跳到正在唱的那句';nowBtn.textContent=ok?'♪ 回到現在唱的那句':'♪ 回到現在唱的那句（無同步歌詞）';}function startNowTimer(){nowIdx=liveIndex();syncNowBtn();if(nowTimer)clearInterval(nowTimer);nowTimer=setInterval(function(){if(!modal.classList.contains('rm-open')){clearInterval(nowTimer);nowTimer=null;return;}nowIdx=liveIndex();syncNowBtn();renderChoices();},1000);}function goNow(){if(!hasSynced()){syncNowBtn();return;}var cur=liveIndex();var target=lineText(cur)?cur:nearestNonEmpty(cur);if(target<0)return;sel=target;manual='';manualInput.value='';nowIdx=cur;note.textContent='已跳到目前正在唱的那句，可用上一句／下一句微調。';refresh();}nowBtn.addEventListener('click',goNow);var manualLabel=el('label','rm-lc-label','手動輸入一句歌詞',panel);manualLabel.htmlFor='rmLcManual';
 var manualInput=el('input','rm-lc-input',null,panel);manualInput.id='rmLcManual';manualInput.type='text';manualInput.maxLength=120;manualInput.placeholder='沒有同步歌詞時，在這裡輸入一句歌詞';
 el('span','rm-lc-label','卡片樣式',panel);
 var styleRow=el('div','rm-lc-row',null,panel);
@@ -1976,7 +1977,7 @@ function renderChoices(){choices.innerHTML='';
 if(!hasSynced()){el('p','rm-lc-note','目前沒有同步歌詞，請在下方手動輸入一句歌詞。',choices);return;}
 for(var i=Math.max(0,sel-2);i<=Math.min(lineCount()-1,sel+2);i++){(function(idx){var t=lineText(idx);if(!t)return;
 var b=el('button','rm-lc-choice'+(idx===sel&&!manual.trim()?' rm-selected':''),null,choices);b.type='button';
-b.innerHTML=escapeHtml(t);b.setAttribute('aria-pressed',idx===sel&&!manual.trim()?'true':'false');
+b.innerHTML=escapeHtml(t);if(idx===nowIdx){b.classList.add('rm-now');el('span','rm-lc-now-tag','♪ 正在唱',b);}b.setAttribute('aria-pressed',idx===sel&&!manual.trim()?'true':'false');
 b.addEventListener('click',function(){sel=idx;manual='';manualInput.value='';renderChoices();draw();});})(i);}}
 function refresh(){renderStyles();renderChoices();draw();}
 function nearestNonEmpty(from){var i;for(i=Math.max(0,from);i<lineCount();i++){if(lineText(i))return i;}
@@ -1985,7 +1986,7 @@ function openCard(){manual='';manualInput.value='';
 var cur=-1;try{cur=(typeof activeLyricIndex==='number')?activeLyricIndex:-1;}catch(e){cur=-1;}
 sel=lineText(cur)?cur:nearestNonEmpty(cur<0?0:cur);
 note.textContent=hasSynced()?'已預設選取目前播放到的同步歌詞，可點選前後句或用上一句／下一句切換。':'目前沒有同步歌詞，可在下方手動輸入一句歌詞文字。';
-modal.classList.add('rm-open');refresh();}
+modal.classList.add('rm-open');startNowTimer();refresh();}
 function closeCard(){modal.classList.remove('rm-open');}
 function move(d){if(!hasSynced())return;var i=sel+d;while(i>=0&&i<lineCount()&&!lineText(i))i+=d;
 if(i<0||i>=lineCount())return;sel=i;manual='';manualInput.value='';renderChoices();draw();}
@@ -2075,13 +2076,13 @@ return origApi('/me/library?uris='+encodeURIComponent(u2),cleanOpts(opts,method)
 return origApi(path,opts).catch(onErr);};}
 })();
 </script>
-<!-- rm-guard v2026.12.12-5 -->
+<!-- rm-guard v2026.12.12-6 -->
 <script>
 (function(){'use strict';if(window.__rmGuard)return;window.__rmGuard=1;
 function safe(f){try{f();}catch(e){}}
 function makeBtn(id){var b=document.createElement('button');b.id=id;b.type='button';b.textContent='🎴 歌詞卡片';b.style.cssText='margin:6px 4px;padding:8px 14px;border-radius:999px;border:1px solid #1db954;background:#1db954;color:#000;font-weight:700;cursor:pointer';b.addEventListener('click',function(){safe(function(){if(typeof window.__rmLcOpen==='function')window.__rmLcOpen();});});return b;}
 function place(id,anchor){if(!anchor||!anchor.parentNode)return;var b=document.getElementById(id);if(!b)b=makeBtn(id);if(b.parentNode!==anchor.parentNode||b.previousSibling!==anchor){anchor.parentNode.insertBefore(b,anchor.nextSibling);}}
-function version(){if(document.getElementById('rmVersion'))return;var h=document.querySelector('h1');if(!h||!h.parentNode)return;var s=document.createElement('span');s.id='rmVersion';s.textContent=' v2026.12.12-5';s.style.cssText='font-size:11px;color:#888;font-weight:400;margin-left:6px';h.parentNode.insertBefore(s,h.nextSibling);}
+function version(){if(document.getElementById('rmVersion'))return;var h=document.querySelector('h1');if(!h||!h.parentNode)return;var s=document.createElement('span');s.id='rmVersion';s.textContent=' v2026.12.12-6';s.style.cssText='font-size:11px;color:#888;font-weight:400;margin-left:6px';h.parentNode.insertBefore(s,h.nextSibling);}
 function banner(){['rmCtrlStatus','rmPlStatus'].forEach(function(id){var e=document.getElementById(id);if(e&&/權限不足|收藏狀態查詢失敗|Insufficient client scope/.test(e.textContent||'')){e.textContent='';e.style.display='none';}});}
 function ensure(){safe(function(){place('rmLcEntryNp',document.getElementById('fullscreenBtn'));});safe(function(){place('rmLcEntryFs',document.getElementById('fsNextBtn'));});safe(version);safe(banner);}
 ensure();document.addEventListener('DOMContentLoaded',ensure);setInterval(ensure,1000);
