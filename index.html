@@ -1870,4 +1870,148 @@ function fixStatusText(){
 }
 new MutationObserver(fixStatusText).observe(document.body,{childList:true,subtree:true,characterData:true});
 })();
+
+<!-- 功能 11：歌詞卡片（1080x1350 canvas，可下載／分享 PNG） -->
+<script>
+(function(){'use strict';
+if(window.__rmLyricCard)return;window.__rmLyricCard=true;
+function escapeHtml(s){if(typeof esc==='function')return esc(s);return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function $(id){return document.getElementById(id);}
+var css=document.createElement('style');
+css.textContent=[
+'.rm-lc-entry{display:block;width:fit-content;max-width:100%;margin:10px auto 0;box-sizing:border-box;white-space:normal;}',
+'.rm-lc-modal{position:fixed;inset:0;z-index:100000;display:none;align-items:flex-start;justify-content:center;padding:12px;box-sizing:border-box;background:rgba(0,0,0,.72);overflow-y:auto;overflow-x:hidden;}',
+'.rm-lc-modal.rm-open{display:flex;}',
+'.rm-lc-panel{width:min(560px,calc(100vw - 24px));max-width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#12181f;color:#f8fafc;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;}',
+'.rm-lc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}',
+'.rm-lc-head h3{margin:0;font-size:20px;}',
+'.rm-lc-close{flex:0 0 auto;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:transparent;color:inherit;font-size:20px;cursor:pointer;}',
+'.rm-lc-note{color:#cbd5e1;font-size:14px;line-height:1.5;overflow-wrap:anywhere;}',
+'.rm-lc-canvas{display:block;width:100%;max-width:100%;height:auto;aspect-ratio:1080/1350;border-radius:14px;background:#0b0f14;box-sizing:border-box;}',
+'.rm-lc-label{display:block;margin:14px 0 8px;font-weight:700;font-size:14px;}',
+'.rm-lc-choices{display:grid;gap:8px;}',
+'.rm-lc-choice{width:100%;max-width:100%;box-sizing:border-box;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.45;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;cursor:pointer;}',
+'.rm-lc-choice.rm-selected{border-color:var(--rm-accent,#1db954);background:rgba(29,185,84,.18);font-weight:700;}',
+'.rm-lc-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}',
+'.rm-lc-btn{flex:1 1 30%;min-width:0;box-sizing:border-box;padding:11px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:inherit;cursor:pointer;white-space:normal;overflow-wrap:anywhere;}',
+'.rm-lc-btn.rm-selected{border-color:var(--rm-accent,#1db954);background:var(--rm-accent,#1db954);color:#06130a;font-weight:800;}',
+'.rm-lc-btn.rm-primary{background:var(--rm-accent,#1db954);color:#06130a;font-weight:800;border-color:transparent;}',
+'.rm-lc-input{width:100%;max-width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:inherit;font:inherit;}',
+'@media (max-width:640px){.rm-lc-panel{padding:12px;border-radius:14px}.rm-lc-btn{flex-basis:28%;padding:10px 6px}}'
+].join('\n');
+document.head.appendChild(css);
+function el(tag,cls,text,parent){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;if(parent)parent.appendChild(n);return n;}
+var modal=el('div','rm-lc-modal',null,document.body);modal.id='rmLyricCardModal';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label','歌詞卡片預覽');
+var panel=el('div','rm-lc-panel',null,modal);
+var head=el('div','rm-lc-head',null,panel);el('h3',null,'歌詞卡片',head);
+var closeBtn=el('button','rm-lc-close','×',head);closeBtn.type='button';closeBtn.setAttribute('aria-label','關閉歌詞卡片');
+var note=el('p','rm-lc-note','',panel);
+var canvas=el('canvas','rm-lc-canvas',null,panel);canvas.width=1080;canvas.height=1350;canvas.setAttribute('aria-label','歌詞卡片預覽，1080 乘 1350');
+el('span','rm-lc-label','選句（目前行前後各 2 行）',panel);
+var choices=el('div','rm-lc-choices',null,panel);
+var navRow=el('div','rm-lc-row',null,panel);
+var prevBtn=el('button','rm-lc-btn','上一句',navRow);prevBtn.type='button';
+var nextBtn=el('button','rm-lc-btn','下一句',navRow);nextBtn.type='button';
+var manualLabel=el('label','rm-lc-label','手動輸入一句歌詞',panel);manualLabel.htmlFor='rmLcManual';
+var manualInput=el('input','rm-lc-input',null,panel);manualInput.id='rmLcManual';manualInput.type='text';manualInput.maxLength=120;manualInput.placeholder='沒有同步歌詞時，在這裡輸入一句歌詞';
+el('span','rm-lc-label','卡片樣式',panel);
+var styleRow=el('div','rm-lc-row',null,panel);
+var styleBtns={};
+[['dark','深色'],['light','淺色'],['cover','封面取色']].forEach(function(p){var b=el('button','rm-lc-btn',p[1],styleRow);b.type='button';b.setAttribute('data-rm-lc-style',p[0]);styleBtns[p[0]]=b;});
+var actionRow=el('div','rm-lc-row',null,panel);
+var downloadBtn=el('button','rm-lc-btn rm-primary','下載 PNG',actionRow);downloadBtn.type='button';
+var shareBtn=el('button','rm-lc-btn','分享',actionRow);shareBtn.type='button';
+var sel=-1,styleName='dark',manual='',coverImg=null,coverUrl='',coverFailed=false,drawSeq=0;
+function lineText(i){try{var a=(typeof parsedLyrics!=='undefined'&&Array.isArray(parsedLyrics))?parsedLyrics:[];var it=a[i];if(!it)return '';return String(it.text||it.lyric||it.content||'').trim();}catch(e){return '';}}
+function lineCount(){try{return (typeof parsedLyrics!=='undefined'&&Array.isArray(parsedLyrics))?parsedLyrics.length:0;}catch(e){return 0;}}
+function hasSynced(){for(var i=0;i<lineCount();i++){if(lineText(i))return true;}return false;}
+function currentText(){return manual.trim()||lineText(sel)||'在這裡輸入一句歌詞';}
+function trackInfo(){function t(id){var n=$(id);return n?String(n.textContent||'').trim():'';}
+var cover=$('npCover')||$('fsCover');var src=cover?(cover.currentSrc||cover.src||''):'';
+if(src.indexOf('data:')===0)src='';
+return{title:t('npTrack')||t('fsTrack')||'未知曲目',artist:t('npArtist')||t('fsArtist')||'未知藝人',cover:src};}
+function accent(){try{var v=getComputedStyle(document.documentElement).getPropertyValue('--rm-accent').trim();return v||'#1db954';}catch(e){return '#1db954';}}
+function wrapText(x,text,maxW){var lines=[],cur='';String(text||'').split('').forEach(function(ch){if(ch==='\n'){lines.push(cur);cur='';return;}
+if(cur&&x.measureText(cur+ch).width>maxW){lines.push(cur.trim());cur=ch.trim()?ch:'';}else cur+=ch;});
+if(cur||!lines.length)lines.push(cur.trim());return lines;}
+function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath();}
+function drawScene(img){var info=trackInfo(),acc=accent(),x=canvas.getContext('2d'),W=1080,H=1350;
+var pal={dark:{a:'#0b0f14',b:'#1b2733',fg:'#ffffff',sub:'#cbd5e1'},light:{a:'#f8fafc',b:'#dbeafe',fg:'#111827',sub:'#475569'},cover:{a:acc,b:'#0b0f14',fg:'#ffffff',sub:'#e2e8f0'}}[styleName];
+var g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,pal.a);g.addColorStop(1,pal.b);x.fillStyle=g;x.fillRect(0,0,W,H);
+if(styleName==='cover'&&img){x.save();try{x.filter='blur(36px) brightness(0.55) saturate(1.2)';}catch(e){}
+var s=Math.max(W/img.width,H/img.height)*1.15;x.drawImage(img,(W-img.width*s)/2,(H-img.height*s)/2,img.width*s,img.height*s);x.restore();
+x.fillStyle='rgba(0,0,0,0.34)';x.fillRect(0,0,W,H);}
+else{x.save();x.globalAlpha=styleName==='light'?0.16:0.22;x.fillStyle=acc;x.beginPath();x.arc(980,120,300,0,Math.PI*2);x.fill();
+x.beginPath();x.arc(60,1240,260,0,Math.PI*2);x.fill();x.restore();}
+x.save();rr(x,72,72,190,190,28);x.clip();
+if(img){var cs=Math.max(190/img.width,190/img.height);x.drawImage(img,72+(190-img.width*cs)/2,72+(190-img.height*cs)/2,img.width*cs,img.height*cs);}
+else{var cg=x.createLinearGradient(72,72,262,262);cg.addColorStop(0,acc);cg.addColorStop(1,'#334155');x.fillStyle=cg;x.fillRect(72,72,190,190);
+x.fillStyle='#ffffff';x.font='96px sans-serif';x.textAlign='center';x.fillText('♪',167,205);}
+x.restore();
+x.textAlign='left';x.fillStyle=pal.fg;x.font='700 46px "Noto Sans TC",sans-serif';
+var titleLines=wrapText(x,info.title,700).slice(0,2);titleLines.forEach(function(l,i){x.fillText(l,300,138+i*58);});
+x.fillStyle=pal.sub;x.font='400 36px "Noto Sans TC",sans-serif';
+wrapText(x,info.artist,700).slice(0,1).forEach(function(l){x.fillText(l,300,138+titleLines.length*58+12);});
+x.fillStyle=acc;x.font='700 110px Georgia,serif';x.fillText('“',64,452);
+var lyric=currentText(),size=76,lines=[];
+while(size>40){x.font='800 '+size+'px "Noto Sans TC",sans-serif';lines=wrapText(x,lyric,936);if(lines.length<=6)break;size-=6;}
+x.font='800 '+size+'px "Noto Sans TC",sans-serif';x.fillStyle=pal.fg;
+var lh=Math.round(size*1.38),y=560;
+lines.slice(0,7).forEach(function(l,i){x.fillText(l,72,y+i*lh);});
+x.strokeStyle=acc;x.lineWidth=6;x.beginPath();x.moveTo(72,1218);x.lineTo(220,1218);x.stroke();
+x.fillStyle=pal.sub;x.font='600 30px sans-serif';x.fillText('RM SoundStats',72,1278);
+x.textAlign='right';x.fillText('♪',1008,1278);x.textAlign='left';}
+function draw(){var seq=++drawSeq,src=trackInfo().cover;
+if(!src){coverImg=null;coverUrl='';coverFailed=false;drawScene(null);return;}
+if(src===coverUrl&&coverImg&&coverImg.complete&&coverImg.naturalWidth){drawScene(coverImg);return;}
+if(src===coverUrl&&coverFailed){drawScene(null);return;}
+drawScene(null);
+var img=new Image();img.crossOrigin='anonymous';
+img.onload=function(){if(seq!==drawSeq)return;coverImg=img;coverUrl=src;coverFailed=false;drawScene(img);};
+img.onerror=function(){if(seq!==drawSeq)return;coverImg=null;coverUrl=src;coverFailed=true;drawScene(null);};
+img.src=src;}
+function renderStyles(){Object.keys(styleBtns).forEach(function(k){var on=k===styleName;styleBtns[k].classList.toggle('rm-selected',on);styleBtns[k].setAttribute('aria-pressed',on?'true':'false');});}
+function renderChoices(){choices.innerHTML='';
+if(!hasSynced()){el('p','rm-lc-note','目前沒有同步歌詞，請在下方手動輸入一句歌詞。',choices);return;}
+for(var i=Math.max(0,sel-2);i<=Math.min(lineCount()-1,sel+2);i++){(function(idx){var t=lineText(idx);if(!t)return;
+var b=el('button','rm-lc-choice'+(idx===sel&&!manual.trim()?' rm-selected':''),null,choices);b.type='button';
+b.innerHTML=escapeHtml(t);b.setAttribute('aria-pressed',idx===sel&&!manual.trim()?'true':'false');
+b.addEventListener('click',function(){sel=idx;manual='';manualInput.value='';renderChoices();draw();});})(i);}}
+function refresh(){renderStyles();renderChoices();draw();}
+function nearestNonEmpty(from){var i;for(i=Math.max(0,from);i<lineCount();i++){if(lineText(i))return i;}
+for(i=Math.min(from,lineCount()-1);i>=0;i--){if(lineText(i))return i;}return -1;}
+function openCard(){manual='';manualInput.value='';
+var cur=-1;try{cur=(typeof activeLyricIndex==='number')?activeLyricIndex:-1;}catch(e){cur=-1;}
+sel=lineText(cur)?cur:nearestNonEmpty(cur<0?0:cur);
+note.textContent=hasSynced()?'已預設選取目前播放到的同步歌詞，可點選前後句或用上一句／下一句切換。':'目前沒有同步歌詞，可在下方手動輸入一句歌詞文字。';
+modal.classList.add('rm-open');refresh();}
+function closeCard(){modal.classList.remove('rm-open');}
+function move(d){if(!hasSynced())return;var i=sel+d;while(i>=0&&i<lineCount()&&!lineText(i))i+=d;
+if(i<0||i>=lineCount())return;sel=i;manual='';manualInput.value='';renderChoices();draw();}
+prevBtn.addEventListener('click',function(){move(-1);});
+nextBtn.addEventListener('click',function(){move(1);});
+manualInput.addEventListener('input',function(){manual=manualInput.value;renderChoices();draw();});
+Object.keys(styleBtns).forEach(function(k){styleBtns[k].addEventListener('click',function(){styleName=k;renderStyles();draw();});});
+closeBtn.addEventListener('click',closeCard);
+modal.addEventListener('click',function(e){if(e.target===modal)closeCard();});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal.classList.contains('rm-open'))closeCard();});
+function getBlob(cb){try{canvas.toBlob(function(b){cb(b);},'image/png');}catch(e){cb(null);}}
+function saveBlob(blob){if(!blob){try{var a0=document.createElement('a');a0.href=canvas.toDataURL('image/png');a0.download='rm-lyric-card.png';document.body.appendChild(a0);a0.click();a0.remove();}catch(e){}return;}
+var url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='rm-lyric-card.png';
+document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url);},4000);}
+downloadBtn.addEventListener('click',function(){draw();getBlob(saveBlob);});
+shareBtn.addEventListener('click',function(){draw();getBlob(function(blob){
+if(!blob||!navigator.share||typeof File==='undefined'){saveBlob(blob);return;}
+var file=new File([blob],'rm-lyric-card.png',{type:'image/png'});
+if(navigator.canShare&&!navigator.canShare({files:[file]})){saveBlob(blob);return;}
+navigator.share({files:[file],title:'歌詞卡片',text:currentText()}).catch(function(e){
+if(!e||e.name!=='AbortError')saveBlob(blob);});});});
+function makeEntry(id){var b=document.createElement('button');b.type='button';b.id=id;b.className='rm-btn rm-lc-entry';
+b.textContent='🎴 歌詞卡片';b.setAttribute('aria-label','開啟歌詞卡片預覽');b.addEventListener('click',openCard);return b;}
+function inject(){var done=true;
+var np=$('npArtist');if(np&&!$('rmLcEntryNp'))np.parentNode.insertBefore(makeEntry('rmLcEntryNp'),np.nextSibling);if(!np)done=false;
+var fs=$('fsArtist');if(fs&&!$('rmLcEntryFs'))fs.parentNode.insertBefore(makeEntry('rmLcEntryFs'),fs.nextSibling);if(!fs)done=false;
+return done;}
+if(!inject()){var tries=0,timer=setInterval(function(){tries++;if(inject()||tries>=20)clearInterval(timer);},500);}
+})();
 </script>
