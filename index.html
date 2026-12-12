@@ -317,7 +317,9 @@
       "user-read-recently-played",
       "user-read-currently-playing",
       "user-read-playback-state",
-      "user-modify-playback-state"
+      "user-modify-playback-state",
+"playlist-modify-public",
+"playlist-modify-private"
     ].join(" ");
 
     let genreChartInstance = null;
@@ -1492,6 +1494,148 @@ function init(){
     }
   },5000);
 }
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+<!-- RM SoundStats extra batch 3: playlist creation (8), Wrapped story (12) -->
+<style>
+#rmWrappedOverlay{position:fixed;inset:0;background:#000;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:24px;text-align:center}
+#rmWrappedOverlay.open{display:flex}
+.rm-wrap-cover{width:min(70vw,340px);aspect-ratio:1;object-fit:cover;border-radius:16px;margin:18px 0;background:linear-gradient(135deg,#1db954,#14532d)}
+</style>
+<script>
+(function(){
+'use strict';
+var RM=window.RMExtra;if(!RM)return;
+var esc=RM.escapeHtml;
+function monthTag(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function dedupeUris(uris){var seen={},out=[];uris.forEach(function(u){if(u&&!seen[u]){seen[u]=1;out.push(u);}});return out.slice(0,100);}
+function createPlaylist(name,uris,statusEl){
+  uris=dedupeUris(uris);
+  if(!uris.length){statusEl.textContent='沒有可加入的歌曲。';return;}
+  statusEl.textContent='建立歌單中…';
+  RM.api('/me').then(function(me){
+    RM.state.me=me;
+    return RM.api('/users/'+encodeURIComponent(me.id)+'/playlists',{method:'POST',body:{name:name,description:'由 RM SoundStats 產生',public:false}});
+  }).then(function(pl){
+    return RM.api('/playlists/'+encodeURIComponent(pl.id)+'/tracks',{method:'POST',body:{uris:uris}}).then(function(){return pl;});
+  }).then(function(pl){
+    var url=(pl.external_urls&&pl.external_urls.spotify)||('https://open.spotify.com/playlist/'+pl.id);
+    statusEl.innerHTML='完成！已加入 '+uris.length+' 首：<a href="'+esc(url)+'" target="_blank" rel="noopener" style="color:var(--rm-accent);text-decoration:underline">'+esc(name)+'</a>';
+  }).catch(function(e){
+    if(e.status===403)statusEl.textContent='權限不足（403）：舊登入授權沒有 playlist 權限，請登出後重新登入授權再試。';
+    else statusEl.textContent='建立失敗：'+e.message;
+  });
+}
+function setupPlaylist(){
+  var body=RM.ensureSection('rmPlaylist','一鍵產生歌單','把本月 Top 或最近播放存成 Spotify 歌單（私人）。若提示權限不足，請登出重新登入授權。');
+  if(!body||document.getElementById('rmPlTopBtn'))return;
+  var row=document.createElement('div');row.style.cssText='display:flex;gap:12px;flex-wrap:wrap';
+  var b1=document.createElement('button');b1.id='rmPlTopBtn';b1.className='rm-btn';b1.textContent='本月 Top 50 存成歌單';
+  var b2=document.createElement('button');b2.id='rmPlRecentBtn';b2.className='rm-btn2';b2.textContent='最近播放存成歌單';
+  var status=document.createElement('p');status.id='rmPlStatus';status.style.cssText='margin-top:12px;font-size:14px;color:#d4d4d4';
+  b1.addEventListener('click',function(){
+    var tracks=(RM.state.topTracks&&RM.state.topTracks.short_term)||[];
+    if(tracks.length){createPlaylist('RM SoundStats 本月Top '+monthTag(),tracks.map(function(t){return t.uri;}),status);return;}
+    RM.api('/me/top/tracks?time_range=short_term&limit=50').then(function(d){
+      createPlaylist('RM SoundStats 本月Top '+monthTag(),((d&&d.items)||[]).map(function(t){return t.uri;}),status);
+    }).catch(function(e){status.textContent='讀取 Top 歌曲失敗：'+e.message;});
+  });
+  b2.addEventListener('click',function(){
+    var uris=[];
+    if(RM.state.history&&RM.state.history.length)uris=RM.state.history.map(function(r){return r.uri||(r.trackId?('spotify:track:'+r.trackId):'');});
+    else uris=(RM.state.recent||[]).map(function(it){return it.track&&it.track.uri;});
+    createPlaylist('RM SoundStats 最近播放 '+monthTag(),uris,status);
+  });
+  row.appendChild(b1);row.appendChild(b2);body.appendChild(row);body.appendChild(status);
+}
+var pages=[],pageIdx=0;
+function buildPages(){
+  pages=[];var s=RM.state;
+  var topArtist=s.topArtists&&s.topArtists.long_term&&s.topArtists.long_term[0];
+  if(topArtist)pages.push({kicker:'最愛藝人',title:topArtist.name,sub:'長期聆聽的第一名',cover:(topArtist.images&&topArtist.images[0]&&topArtist.images[0].url)||''});
+  var topTrack=s.topTracks&&s.topTracks.long_term&&s.topTracks.long_term[0];
+  if(topTrack)pages.push({kicker:'最愛歌曲',title:topTrack.name,sub:(topTrack.artists||[]).map(function(a){return a.name;}).join(', '),cover:(topTrack.album&&topTrack.album.images&&topTrack.album.images[0]&&topTrack.album.images[0].url)||''});
+  var rep=s.repeatTracks&&s.repeatTracks[0];
+  if(rep)pages.push({kicker:'單曲循環王',title:rep.label,sub:(rep.sub||'')+' · 重複播放 '+rep.count+' 次',cover:rep.cover||''});
+  if(s.peak){var days=['一','二','三','四','五','六','日'];
+    pages.push({kicker:'尖峰聽歌時段',title:'週'+days[s.peak.day]+' '+s.peak.hour+':00',sub:'這個時段你最常聽歌（'+s.peak.count+' 次）',cover:''});}
+  var totalMs=0,label='';
+  if(s.imported&&s.imported.totalMs){totalMs=s.imported.totalMs;label='匯入串流歷史總時數';}
+  else if(s.history&&s.history.length){totalMs=s.history.reduce(function(a,r){return a+(r.durationMs||0);},0);label='本地累積歷史總時數';}
+  if(totalMs>0)pages.push({kicker:label,title:(totalMs/3600000).toFixed(1)+' 小時',sub:'音樂陪伴你的時間',cover:''});
+  if(!pages.length)pages.push({kicker:'Wrapped',title:'資料還不夠',sub:'登入並多聽一些歌再來看看',cover:''});
+}
+function renderPage(){
+  var p=pages[pageIdx];if(!p)return;
+  document.getElementById('rmWrapKicker').textContent=p.kicker;
+  document.getElementById('rmWrapTitle').textContent=p.title;
+  document.getElementById('rmWrapSub').textContent=p.sub||'';
+  document.getElementById('rmWrapCount').textContent=(pageIdx+1)+' / '+pages.length;
+  var img=document.getElementById('rmWrapCover');
+  if(p.cover){img.src=p.cover;img.style.display='block';}else{img.removeAttribute('src');img.style.display='none';}
+}
+function wrapText(ctx,text,x,y,maxW,lineH,maxLines){
+  var chars=String(text).split(''),line='',lines=[];
+  chars.forEach(function(ch){if(ctx.measureText(line+ch).width>maxW&&line){lines.push(line);line=ch;}else line+=ch;});
+  if(line)lines.push(line);
+  lines.slice(0,maxLines||3).forEach(function(l,i){ctx.fillText(l,x,y+i*lineH);});
+  return Math.min(lines.length,maxLines||3);
+}
+function downloadPage(){
+  var p=pages[pageIdx];if(!p)return;
+  var cv=document.createElement('canvas');cv.width=1080;cv.height=1920;
+  var ctx=cv.getContext('2d');
+  var grad=ctx.createLinearGradient(0,0,1080,1920);
+  grad.addColorStop(0,'#14532d');grad.addColorStop(1,'#000000');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,1080,1920);
+  function drawText(){
+    ctx.fillStyle='#1db954';ctx.font='bold 54px sans-serif';ctx.textAlign='center';
+    ctx.fillText(p.kicker,540,300);
+    ctx.fillStyle='#ffffff';ctx.font='bold 92px sans-serif';
+    wrapText(ctx,p.title,540,1180,900,110,3);
+    ctx.fillStyle='#d4d4d4';ctx.font='48px sans-serif';
+    wrapText(ctx,p.sub||'',540,1560,900,64,2);
+    ctx.fillStyle='#a3a3a3';ctx.font='40px sans-serif';
+    ctx.fillText('RM SoundStats',540,1820);
+    var a=document.createElement('a');
+    a.download='rm-wrapped-'+(pageIdx+1)+'.png';
+    a.href=cv.toDataURL('image/png');a.click();
+  }
+  if(p.cover){
+    var img=new Image();img.crossOrigin='anonymous';
+    img.onload=function(){try{ctx.drawImage(img,190,420,700,700);}catch(e){}drawText();};
+    img.onerror=function(){drawText();};
+    img.src=p.cover;
+  }else drawText();
+}
+function setupWrapped(){
+  var body=RM.ensureSection('rmWrapped','Wrapped 故事模式','全螢幕回顧你的最愛藝人、歌曲、循環王與尖峰時段，每頁可下載 1080×1920 PNG。');
+  if(!body)return;
+  if(!document.getElementById('rmWrapOpenBtn')){
+    var btn=document.createElement('button');btn.id='rmWrapOpenBtn';btn.className='rm-btn';btn.textContent='開啟 Wrapped';
+    btn.addEventListener('click',function(){buildPages();pageIdx=0;renderPage();document.getElementById('rmWrappedOverlay').classList.add('open');});
+    body.appendChild(btn);
+  }
+  if(document.getElementById('rmWrappedOverlay'))return;
+  var ov=document.createElement('div');ov.id='rmWrappedOverlay';
+  ov.innerHTML='<div id="rmWrapCount" style="color:#a3a3a3;font-size:14px"></div>'+
+    '<div id="rmWrapKicker" style="color:var(--rm-accent);font-weight:800;font-size:22px;margin-top:12px"></div>'+
+    '<img id="rmWrapCover" class="rm-wrap-cover" alt="">'+
+    '<div id="rmWrapTitle" style="font-size:40px;font-weight:900;max-width:90vw"></div>'+
+    '<div id="rmWrapSub" style="color:#d4d4d4;margin-top:10px;max-width:90vw"></div>'+
+    '<div style="display:flex;gap:12px;margin-top:28px;flex-wrap:wrap;justify-content:center">'+
+    '<button id="rmWrapPrev" class="rm-btn2">上一頁</button>'+
+    '<button id="rmWrapNext" class="rm-btn">下一頁</button>'+
+    '<button id="rmWrapDownload" class="rm-btn2">下載 PNG</button>'+
+    '<button id="rmWrapClose" class="rm-btn2">關閉</button></div>';
+  document.body.appendChild(ov);
+  document.getElementById('rmWrapPrev').addEventListener('click',function(){pageIdx=Math.max(0,pageIdx-1);renderPage();});
+  document.getElementById('rmWrapNext').addEventListener('click',function(){pageIdx=Math.min(pages.length-1,pageIdx+1);renderPage();});
+  document.getElementById('rmWrapClose').addEventListener('click',function(){ov.classList.remove('open');});
+  document.getElementById('rmWrapDownload').addEventListener('click',downloadPage);
+}
+function init(){setupPlaylist();setupWrapped();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
