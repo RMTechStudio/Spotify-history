@@ -1807,3 +1807,48 @@ function init(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
+<!-- Spotify Feb 2026 Development Mode API migration fixes:
+  POST /users/{userId}/playlists -> POST /me/playlists
+  POST /playlists/{id}/tracks -> POST /playlists/{id}/items
+  GET /me/tracks/contains?ids= -> GET /me/library/contains?uris=
+  PUT/DELETE /me/tracks?ids= -> PUT/DELETE /me/library with {uris:[...]} body -->
+<script>
+(function(){
+'use strict';
+var RM=window.RMExtra;if(!RM||!RM.api||RM.__feb2026)return;
+RM.__feb2026=true;
+var origApi=RM.api;
+var lastError=null;
+function trackUris(ids){return decodeURIComponent(ids).split(',').filter(Boolean).map(function(id){return id.indexOf('spotify:')===0?id:('spotify:track:'+id);});}
+RM.api=function(path,opts){
+  opts=opts||{};
+  var m;
+  if(/^\/users\/[^/]+\/playlists$/.test(path)){
+    path='/me/playlists';
+  }else if((m=path.match(/^\/playlists\/([^/]+)\/tracks$/))){
+    path='/playlists/'+m[1]+'/items';
+  }else if((m=path.match(/^\/me\/tracks\/contains\?ids=(.+)$/))){
+    path='/me/library/contains?uris='+encodeURIComponent(trackUris(m[1]).join(','));
+  }else if((m=path.match(/^\/me\/tracks\?ids=(.+)$/))){
+    path='/me/library';
+    opts=Object.assign({},opts,{body:{uris:trackUris(m[1])}});
+  }
+  return origApi(path,opts).catch(function(e){
+    lastError={status:e.status,message:e.message||''};
+    throw e;
+  });
+};
+function fixStatusText(){
+  ['rmPlStatus','rmCtrlStatus'].forEach(function(id){
+    var el=document.getElementById(id);if(!el)return;
+    var t=el.textContent||'';
+    if(t.indexOf('權限不足（403）')>=0&&lastError){
+      var msg=lastError.message||'';
+      var hint=/scope|permission/i.test(msg)?' 請登出後重新登入授權再試。':'';
+      el.textContent='操作失敗（'+(lastError.status||403)+'）：'+msg+hint;
+    }
+  });
+}
+new MutationObserver(fixStatusText).observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
+</script>
