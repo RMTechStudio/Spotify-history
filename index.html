@@ -2014,4 +2014,62 @@ var fs=$('fsArtist');if(fs&&!$('rmLcEntryFs'))fs.parentNode.insertBefore(makeEnt
 return done;}
 if(!inject()){var tries=0,timer=setInterval(function(){tries++;if(inject()||tries>=20)clearInterval(timer);},500);}
 })();
+
+<!-- 修正：歌詞卡片入口移到控制列 + library API query param／錯誤顯示 -->
+<script>
+(function(){'use strict';
+if(window.__rmFix11)return;window.__rmFix11=true;
+function $(id){return document.getElementById(id);}
+var lastSpotifyErr=null;
+var css=document.createElement('style');
+css.textContent='.rm-lc-entry{display:inline-flex!important;align-items:center;justify-content:center;margin:0!important;width:auto!important;max-width:100%;white-space:nowrap;flex:0 1 auto;box-sizing:border-box}'
++'@media (max-width:640px){.rm-lc-entry{font-size:.85rem;padding:.45rem .7rem}}';
+document.head.appendChild(css);
+function fixStatus(){['rmCtrlStatus','rmPlStatus'].forEach(function(id){var el=$(id);if(!el)return;
+var t=el.textContent||'';if(t.indexOf('權限不足')<0)return;
+if(lastSpotifyErr&&(lastSpotifyErr.message||lastSpotifyErr.status)){
+el.textContent='操作失敗'+(lastSpotifyErr.status?'（'+lastSpotifyErr.status+'）':'')+'：'+(lastSpotifyErr.message||'Spotify API 錯誤');}
+else{el.textContent='操作失敗，請稍後再試。';}});}
+function fixStatusSoon(){[0,50,300,1000].forEach(function(ms){setTimeout(fixStatus,ms);});}
+var savedBtns={};
+function place(id,anchor,fallback){var btn=$(id)||savedBtns[id];
+if(!btn){btn=document.createElement('button');btn.id=id;btn.type='button';btn.className='rm-btn rm-lc-entry';
+btn.textContent='🎴 歌詞卡片';btn.setAttribute('aria-label','開啟歌詞卡片預覽');
+btn.addEventListener('click',function(){var m=$('rmLyricCardModal');if(m)m.classList.add('rm-open');});}
+savedBtns[id]=btn;btn.classList.add('rm-btn');btn.classList.add('rm-lc-entry');
+if(anchor&&anchor.parentNode){anchor.parentNode.style.flexWrap='wrap';anchor.parentNode.style.rowGap='8px';
+if(btn.parentNode!==anchor.parentNode||btn.previousSibling!==anchor)anchor.parentNode.insertBefore(btn,anchor.nextSibling);}
+else if(fallback&&btn.parentNode!==fallback){fallback.appendChild(btn);}}
+function ensureButtons(){place('rmLcEntryNp',$('fullscreenBtn'),$('npCard')||($('npArtist')&&$('npArtist').parentNode));
+place('rmLcEntryFs',$('fsNextBtn'),$('fsInfoBox')||$('fullscreenOverlay'));fixStatus();}
+ensureButtons();
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureButtons);
+var tries=0,timer=setInterval(function(){tries++;ensureButtons();if(tries>=40)clearInterval(timer);},500);
+try{var mo=new MutationObserver(function(){ensureButtons();});
+mo.observe(document.body,{childList:true,subtree:true,characterData:true});}catch(e){}
+if(window.RM&&RM.api&&!RM.__rmLibraryFix){RM.__rmLibraryFix=true;
+var origApi=RM.api.bind(RM);
+function qparam(path,name){var m=path.match(new RegExp('[?&]'+name+'=([^&]*)'));return m?decodeURIComponent(m[1]):'';}
+function urisFromIds(ids){return String(ids||'').split(',').filter(Boolean).map(function(id){return id.indexOf('spotify:')===0?id:'spotify:track:'+id;}).join(',');}
+function cleanOpts(opts,method){var o={};Object.keys(opts||{}).forEach(function(k){if(k!=='body')o[k]=opts[k];});if(method)o.method=method;return o;}
+function bodyField(opts,field){if(!opts||!opts.body)return '';
+try{var b=typeof opts.body==='string'?JSON.parse(opts.body):opts.body;var v=b[field];return Array.isArray(v)?v.join(','):(v||'');}catch(e){return '';}}
+function onErr(e){lastSpotifyErr=e;fixStatusSoon();throw e;}
+RM.api=function(path,opts){opts=opts||{};var method=String(opts.method||'GET').toUpperCase();var p=String(path||'');var m;
+if(method==='GET'&&(m=p.match(/^\/?me\/tracks\/contains\?ids=([^&]*)/))){
+var uri=urisFromIds(decodeURIComponent(m[1]));
+return origApi('/me/library/contains?uris='+encodeURIComponent(uri),cleanOpts(opts)).catch(function(){
+return uri.split(',').map(function(){return false;});});}
+if(method==='GET'&&/^\/?me\/library\/contains/.test(p)){
+var u=qparam(p,'uris');
+return origApi('/me/library/contains?uris='+encodeURIComponent(u),cleanOpts(opts)).catch(function(){
+return (u?u.split(','):['']).map(function(){return false;});});}
+if((method==='PUT'||method==='DELETE')&&(m=p.match(/^\/?me\/tracks(?:\?ids=([^&]*))?/))){
+var ids=m[1]?decodeURIComponent(m[1]):bodyField(opts,'ids');
+return origApi('/me/library?uris='+encodeURIComponent(urisFromIds(ids)),cleanOpts(opts,method)).catch(onErr);}
+if((method==='PUT'||method==='DELETE')&&/^\/?me\/library(?:\?|$)/.test(p)){
+var u2=qparam(p,'uris')||bodyField(opts,'uris');
+return origApi('/me/library?uris='+encodeURIComponent(u2),cleanOpts(opts,method)).catch(onErr);}
+return origApi(path,opts).catch(onErr);};}
+})();
 </script>
