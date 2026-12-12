@@ -1138,5 +1138,199 @@
       }
     })();
   </script>
+<!-- RM SoundStats extra batch 1: rank compare, heatmap, repeat kings, cover theme -->
+<style>
+:root{--rm-accent:#1db954;--rm-accent-soft:rgba(29,185,84,.18)}
+.rm-card{background:#181818;border:1px solid #2a2a2a;border-radius:16px;padding:20px;margin-top:24px}
+.rm-title{font-size:20px;font-weight:800;margin-bottom:6px}
+.rm-sub{color:#a3a3a3;font-size:13px;margin-bottom:14px}
+.rm-grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:760px){.rm-grid2{grid-template-columns:1fr}}
+.rm-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #262626;font-size:14px}
+.rm-rank{width:26px;text-align:center;font-weight:800;color:var(--rm-accent)}
+.rm-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rm-badge{font-size:12px;padding:2px 8px;border-radius:999px;background:#262626;white-space:nowrap}
+.rm-up{color:#1db954}.rm-down{color:#f87171}.rm-new{color:#facc15;font-weight:700}
+.rm-heat{display:grid;grid-template-columns:30px repeat(24,1fr);gap:2px;align-items:center;font-size:10px;color:#a3a3a3}
+.rm-cell{aspect-ratio:1;border-radius:2px;background:#262626;min-height:8px}
+.rm-btn{background:var(--rm-accent);color:#000;font-weight:700;border-radius:999px;padding:8px 16px;font-size:14px}
+.rm-btn2{background:#2a2a2a;color:#fff;font-weight:600;border-radius:999px;padding:8px 16px;font-size:14px}
+.rm-input{background:#262626;border:1px solid #404040;border-radius:10px;padding:8px 12px;color:#fff;font-size:14px}
+</style>
+<script>
+(function(){
+'use strict';
+function escapeHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function token(){try{return localStorage.getItem('sp_token')||'';}catch(e){return '';}}
+function api(path,opts){
+  opts=opts||{};
+  var headers={'Authorization':'Bearer '+token()};
+  if(opts.body)headers['Content-Type']='application/json';
+  return fetch('https://api.spotify.com/v1'+path,{method:opts.method||'GET',headers:headers,body:opts.body?JSON.stringify(opts.body):undefined}).then(function(res){
+    if(res.status===204)return null;
+    return res.text().then(function(t){var data=null;try{data=t?JSON.parse(t):null;}catch(e){}
+      if(!res.ok){var err=new Error((data&&data.error&&data.error.message)||('HTTP '+res.status));err.status=res.status;throw err;}
+      return data;});
+  });
+}
+var RM=window.RMExtra=window.RMExtra||{};
+RM.escapeHtml=escapeHtml;RM.token=token;RM.api=api;
+RM.state=RM.state||{recent:[],topArtists:{},topTracks:{},history:[],imported:null,me:null};
+RM.onReady=RM.onReady||[];
+RM.emitReady=function(){RM.onReady.forEach(function(fn){try{fn(RM.state);}catch(e){console.error(e);}});};
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+RM.el=el;
+function ensureSection(id,title,sub){
+  var dash=document.getElementById('dashboard');if(!dash)return null;
+  var sec=document.getElementById(id);
+  if(!sec){sec=el('section','rm-card');sec.id=id;
+    sec.appendChild(el('h2','rm-title',title));
+    if(sub)sec.appendChild(el('p','rm-sub',sub));
+    var body=el('div');body.id=id+'Body';sec.appendChild(body);
+    dash.appendChild(sec);}
+  return document.getElementById(id+'Body');
+}
+RM.ensureSection=ensureSection;
+function rankBadge(shortRank,longIdx){
+  if(longIdx<0)return '<span class="rm-badge rm-new">NEW 新進榜</span>';
+  var diff=(longIdx+1)-shortRank;
+  if(diff>0)return '<span class="rm-badge rm-up">▲ '+diff+'</span>';
+  if(diff<0)return '<span class="rm-badge rm-down">▼ '+Math.abs(diff)+'</span>';
+  return '<span class="rm-badge">— 持平</span>';
+}
+function renderCompare(){
+  var body=ensureSection('rmRankCompare','三範圍排名對比','短期（約 4 週）前 10 名 vs 長期（所有時間）名次變化；中期為約 6 個月。');
+  if(!body)return;
+  function listHtml(title,shortList,longList,medList,nameFn,subFn){
+    var h='<h3 style="font-weight:700;margin-bottom:8px">'+escapeHtml(title)+'</h3>';
+    (shortList||[]).slice(0,10).forEach(function(item,i){
+      var longIdx=(longList||[]).findIndex(function(x){return x.id===item.id;});
+      var medIdx=(medList||[]).findIndex(function(x){return x.id===item.id;});
+      h+='<div class="rm-row"><span class="rm-rank">'+(i+1)+'</span><span class="rm-name">'+escapeHtml(nameFn(item))+
+        (subFn?' <span style="color:#a3a3a3;font-size:12px">'+escapeHtml(subFn(item))+'</span>':'')+'</span>'+
+        '<span class="rm-badge">中期 '+(medIdx>=0?('#'+(medIdx+1)):'—')+'</span>'+rankBadge(i+1,longIdx)+'</div>';
+    });
+    return h;
+  }
+  body.innerHTML='<div class="rm-grid2"><div>'+
+    listHtml('熱門藝人',RM.state.topArtists.short_term,RM.state.topArtists.long_term,RM.state.topArtists.medium_term,function(a){return a.name;},null)+
+    '</div><div>'+
+    listHtml('熱門歌曲',RM.state.topTracks.short_term,RM.state.topTracks.long_term,RM.state.topTracks.medium_term,function(t){return t.name;},function(t){return (t.artists||[]).map(function(a){return a.name;}).join(', ');})+
+    '</div></div>';
+}
+function historyRecords(){
+  if(RM.state.history&&RM.state.history.length)return RM.state.history;
+  return (RM.state.recent||[]).map(function(it){return {trackId:it.track&&it.track.id,playedAt:it.played_at,name:it.track&&it.track.name,artist:it.track&&it.track.artists&&it.track.artists[0]&&it.track.artists[0].name};});
+}
+RM.historyRecords=historyRecords;
+function renderHeatmap(){
+  var body=ensureSection('rmHeatmap','聽歌時段熱力圖','依最近播放與本地累積歷史統計（本機時間），顏色越亮次數越多。');
+  if(!body)return;
+  var recs=historyRecords();
+  var matrix=[];for(var d=0;d<7;d++){matrix.push(new Array(24).fill(0));}
+  var max=0,peak={d:0,h:0,c:0};
+  recs.forEach(function(r){var dt=new Date(r.playedAt);if(isNaN(dt))return;
+    var day=(dt.getDay()+6)%7,hour=dt.getHours();matrix[day][hour]++;
+    if(matrix[day][hour]>max)max=matrix[day][hour];
+    if(matrix[day][hour]>peak.c)peak={d:day,h:hour,c:matrix[day][hour]};});
+  var days=['一','二','三','四','五','六','日'];
+  var h='<div class="rm-heat"><span></span>';
+  for(var hh=0;hh<24;hh++)h+='<span style="text-align:center">'+(hh%3===0?hh:'')+'</span>';
+  for(var d2=0;d2<7;d2++){h+='<span>週'+days[d2]+'</span>';
+    for(var h2=0;h2<24;h2++){var c=matrix[d2][h2];var a=max?(0.08+0.92*c/max):0;
+      h+='<div class="rm-cell" title="週'+days[d2]+' '+h2+':00 — '+c+' 次" style="background:'+(c?('rgba(29,185,84,'+a.toFixed(2)+')'):'#262626')+'"></div>';}}
+  h+='</div>';
+  h+='<p style="margin-top:12px;font-size:14px">'+(peak.c?('尖峰時段：週'+days[peak.d]+' '+peak.h+':00–'+peak.h+':59，共 '+peak.c+' 次（樣本 '+recs.length+' 首）'):'尚無足夠播放紀錄。')+'</p>';
+  body.innerHTML=h;
+  RM.state.peak=peak.c?{day:peak.d,hour:peak.h,count:peak.c}:null;
+}
+function topCounts(recs,keyFn,labelFn){
+  var map={};
+  recs.forEach(function(r){var k=keyFn(r);if(!k)return;
+    if(!map[k])map[k]={label:labelFn(r),sub:r.artist||'',count:0,cover:r.cover||''};
+    map[k].count++;});
+  return Object.keys(map).map(function(k){return map[k];}).sort(function(a,b){return b.count-a.count;}).slice(0,5);
+}
+function renderRepeat(){
+  var body=ensureSection('rmRepeat','單曲循環王','最近播放＋本地累積歷史中重複次數最高的前 5 名。');
+  if(!body)return;
+  var recs=historyRecords();
+  var tracks=topCounts(recs,function(r){return r.trackId||r.name;},function(r){return r.name;});
+  var artists=topCounts(recs,function(r){return r.artist;},function(r){return r.artist;});
+  RM.state.repeatTracks=tracks;RM.state.repeatArtists=artists;
+  function listHtml(title,list,showSub){
+    var h='<h3 style="font-weight:700;margin-bottom:8px">'+escapeHtml(title)+'</h3>';
+    if(!list.length)h+='<p style="color:#a3a3a3;font-size:14px">尚無資料</p>';
+    list.forEach(function(x,i){h+='<div class="rm-row"><span class="rm-rank">'+(i+1)+'</span><span class="rm-name">'+escapeHtml(x.label)+
+      (showSub&&x.sub?' <span style="color:#a3a3a3;font-size:12px">'+escapeHtml(x.sub)+'</span>':'')+'</span><span class="rm-badge">'+x.count+' 次</span></div>';});
+    return h;
+  }
+  body.innerHTML='<div class="rm-grid2"><div>'+listHtml('歌曲排行',tracks,true)+'</div><div>'+listHtml('藝人排行',artists,false)+'</div></div>';
+}
+RM.renderHeatmap=renderHeatmap;RM.renderRepeat=renderRepeat;
+var lastCover='';
+function applyAccent(rgb){
+  var css='rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';
+  document.documentElement.style.setProperty('--rm-accent',css);
+  document.documentElement.style.setProperty('--rm-accent-soft','rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',.18)');
+  var cover=document.getElementById('npCover');
+  var sec=cover?cover.closest('section'):null;
+  if(sec)sec.style.background='linear-gradient(135deg, rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',.35), rgba(24,24,24,.95) 65%)';
+  var fs=document.getElementById('fullscreenOverlay');
+  if(fs)fs.style.background='linear-gradient(160deg, rgba('+rgb[0]+','+rgb[1]+','+rgb[2]+',.45), #000 70%)';
+}
+function sampleCover(src){
+  if(!src||src===lastCover)return;lastCover=src;
+  var img=new Image();img.crossOrigin='anonymous';
+  img.onload=function(){
+    try{
+      var cv=document.createElement('canvas');cv.width=24;cv.height=24;
+      var ctx=cv.getContext('2d');ctx.drawImage(img,0,0,24,24);
+      var data=ctx.getImageData(0,0,24,24).data;
+      var r=0,g=0,b=0,w=0;
+      for(var i=0;i<data.length;i+=4){
+        var R=data[i],G=data[i+1],B=data[i+2];
+        var mx=Math.max(R,G,B),mn=Math.min(R,G,B);
+        var sat=mx?(mx-mn)/mx:0;
+        var weight=0.2+sat*2;
+        if(mx<25||mx>245)weight*=0.3;
+        r+=R*weight;g+=G*weight;b+=B*weight;w+=weight;
+      }
+      if(w)applyAccent([Math.round(r/w),Math.round(g/w),Math.round(b/w)]);
+    }catch(e){applyAccent([29,185,84]);}
+  };
+  img.onerror=function(){applyAccent([29,185,84]);};
+  img.src=src;
+}
+function watchCover(){
+  var cover=document.getElementById('npCover');
+  if(cover){sampleCover(cover.src);
+    new MutationObserver(function(){sampleCover(cover.src);}).observe(cover,{attributes:true,attributeFilter:['src']});}
+  setInterval(function(){var c=document.getElementById('npCover');if(c)sampleCover(c.src);},3000);
+}
+var loaded=false;
+function loadStats(){
+  if(loaded||!token())return;loaded=true;
+  var ranges=['short_term','medium_term','long_term'];
+  var jobs=[];
+  ranges.forEach(function(r){
+    jobs.push(api('/me/top/artists?time_range='+r+'&limit=50').then(function(d){RM.state.topArtists[r]=(d&&d.items)||[];}).catch(function(){RM.state.topArtists[r]=[];}));
+    jobs.push(api('/me/top/tracks?time_range='+r+'&limit=50').then(function(d){RM.state.topTracks[r]=(d&&d.items)||[];}).catch(function(){RM.state.topTracks[r]=[];}));
+  });
+  jobs.push(api('/me/player/recently-played?limit=50').then(function(d){RM.state.recent=(d&&d.items)||[];}).catch(function(){RM.state.recent=[];}));
+  Promise.all(jobs).then(function(){renderCompare();renderHeatmap();renderRepeat();RM.emitReady();});
+}
+RM.reloadStats=function(){loaded=false;loadStats();};
+function init(){
+  watchCover();
+  ensureSection('rmRankCompare','三範圍排名對比','登入後載入…');
+  ensureSection('rmHeatmap','聽歌時段熱力圖','登入後載入…');
+  ensureSection('rmRepeat','單曲循環王','登入後載入…');
+  loadStats();
+  setInterval(function(){if(token()&&!loaded)loadStats();},2000);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
 </body>
 </html>
