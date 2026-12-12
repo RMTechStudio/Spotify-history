@@ -1871,6 +1871,7 @@ function fixStatusText(){
 new MutationObserver(fixStatusText).observe(document.body,{childList:true,subtree:true,characterData:true});
 })();
 
+</script>
 <!-- 功能 11：歌詞卡片（1080x1350 canvas，可下載／分享 PNG） -->
 <script>
 (function(){'use strict';
@@ -2012,9 +2013,10 @@ function inject(){var done=true;
 var np=$('npArtist');if(np&&!$('rmLcEntryNp'))np.parentNode.insertBefore(makeEntry('rmLcEntryNp'),np.nextSibling);if(!np)done=false;
 var fs=$('fsArtist');if(fs&&!$('rmLcEntryFs'))fs.parentNode.insertBefore(makeEntry('rmLcEntryFs'),fs.nextSibling);if(!fs)done=false;
 return done;}
-if(!inject()){var tries=0,timer=setInterval(function(){tries++;if(inject()||tries>=20)clearInterval(timer);},500);}
+window.__rmLcOpen=openCard;if(!inject()){var tries=0,timer=setInterval(function(){tries++;if(inject()||tries>=20)clearInterval(timer);},500);}
 })();
 
+</script>
 <!-- 修正：歌詞卡片入口移到控制列 + library API query param／錯誤顯示 -->
 <script>
 (function(){'use strict';
@@ -2026,7 +2028,7 @@ css.textContent='.rm-lc-entry{display:inline-flex!important;align-items:center;j
 +'@media (max-width:640px){.rm-lc-entry{font-size:.85rem;padding:.45rem .7rem}}';
 document.head.appendChild(css);
 function fixStatus(){['rmCtrlStatus','rmPlStatus'].forEach(function(id){var el=$(id);if(!el)return;
-var t=el.textContent||'';if(t.indexOf('權限不足')<0)return;
+                                                                        var t=el.textContent||'';if(t.indexOf('權限不足')<0)return;
 if(lastSpotifyErr&&(lastSpotifyErr.message||lastSpotifyErr.status)){
 el.textContent='操作失敗'+(lastSpotifyErr.status?'（'+lastSpotifyErr.status+'）':'')+'：'+(lastSpotifyErr.message||'Spotify API 錯誤');}
 else{el.textContent='操作失敗，請稍後再試。';}});}
@@ -2071,5 +2073,18 @@ if((method==='PUT'||method==='DELETE')&&/^\/?me\/library(?:\?|$)/.test(p)){
 var u2=qparam(p,'uris')||bodyField(opts,'uris');
 return origApi('/me/library?uris='+encodeURIComponent(u2),cleanOpts(opts,method)).catch(onErr);}
 return origApi(path,opts).catch(onErr);};}
+})();
+</script>
+<!-- rm-guard v2026.12.12-4 -->
+<script>
+(function(){'use strict';if(window.__rmGuard)return;window.__rmGuard=1;
+function safe(f){try{f();}catch(e){}}
+function makeBtn(id){var b=document.createElement('button');b.id=id;b.type='button';b.textContent='🎴 歌詞卡片';b.style.cssText='margin:6px 4px;padding:8px 14px;border-radius:999px;border:1px solid #1db954;background:#1db954;color:#000;font-weight:700;cursor:pointer';b.addEventListener('click',function(){safe(function(){if(typeof window.__rmLcOpen==='function')window.__rmLcOpen();});});return b;}
+function place(id,anchor){if(!anchor||!anchor.parentNode)return;var b=document.getElementById(id);if(!b)b=makeBtn(id);if(b.parentNode!==anchor.parentNode||b.previousElementSibling!==anchor){anchor.parentNode.insertBefore(b,anchor.nextSibling);}}
+function lyricsBtn(){var bs=document.querySelectorAll('button');for(var i=0;i<bs.length;i++){if((bs[i].textContent||'').indexOf('看歌詞')>-1)return bs[i];}return document.getElementById('fullscreenBtn');}
+function version(){if(document.getElementById('rmVersion'))return;var h=document.querySelector('h1');if(!h||!h.parentNode)return;var s=document.createElement('span');s.id='rmVersion';s.textContent=' v2026.12.12-4';s.style.cssText='font-size:11px;color:#888;font-weight:400;margin-left:6px';h.parentNode.insertBefore(s,h.nextSibling);}
+function banner(){['rmCtrlStatus','rmPlStatus'].forEach(function(id){var e=document.getElementById(id);if(e&&/權限不足|收藏狀態查詢失敗|Insufficient client scope/.test(e.textContent||'')){e.textContent='';e.style.display='none';}});var all=document.querySelectorAll('div,p,span');for(var i=0;i<all.length;i++){var t=(all[i].textContent||'').trim();if(t.length<90&&/權限不足（403）|收藏狀態查詢失敗/.test(t)&&all[i].children.length===0){all[i].textContent='';all[i].style.display='none';}}}
+function ensure(){safe(function(){place('rmLcEntryNp',lyricsBtn());});safe(function(){place('rmLcEntryFs',document.getElementById('closeFullscreenBtn')||document.getElementById('fsArtist'));});safe(version);safe(banner);}
+ensure();document.addEventListener('DOMContentLoaded',ensure);setInterval(ensure,1000);safe(function(){new MutationObserver(function(){ensure();}).observe(document.documentElement,{childList:true,subtree:true});});
 })();
 </script>
