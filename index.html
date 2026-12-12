@@ -319,7 +319,9 @@
       "user-read-playback-state",
       "user-modify-playback-state",
 "playlist-modify-public",
-"playlist-modify-private"
+"playlist-modify-private",
+"user-library-modify",
+"user-library-read"
     ].join(" ");
 
     let genreChartInstance = null;
@@ -1636,6 +1638,172 @@ function setupWrapped(){
   document.getElementById('rmWrapDownload').addEventListener('click',downloadPage);
 }
 function init(){setupPlaylist();setupWrapped();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+<!-- RM SoundStats extra batch 4: playback controls (9) volume/devices/like/seek/shuffle/repeat -->
+<style>
+.rm-ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.rm-ctrl button{background:#2a2a2a;color:#fff;border-radius:999px;padding:6px 14px;font-size:14px}
+.rm-ctrl button.rm-on{background:var(--rm-accent);color:#000;font-weight:700}
+.rm-ctrl input[type=range]{accent-color:var(--rm-accent);width:130px}
+.rm-ctrl select{background:#262626;color:#fff;border:1px solid #404040;border-radius:999px;padding:6px 10px;max-width:220px}
+.rm-heart{font-size:20px;line-height:1}
+.rm-heart.rm-liked{color:#1db954}
+</style>
+<script>
+(function(){
+'use strict';
+var RM=window.RMExtra;if(!RM)return;
+var esc=RM.escapeHtml;
+var player={trackId:'',duration:0,isPlaying:false,shuffle:false,repeat:'off',liked:null};
+var statusEl=null,volTimer=null,volDragging=false;
+function setStatus(msg){if(statusEl)statusEl.textContent=msg;}
+function handleErr(e){
+  if(e.status===403)setStatus('權限不足（403）：舊登入授權缺少新權限，請登出後重新登入授權再試。');
+  else setStatus('操作失敗：'+e.message);
+}
+function ctrlBtn(id,label){var b=document.createElement('button');b.id=id;b.type='button';b.textContent=label;return b;}
+function buildControls(){
+  var cover=document.getElementById('npCover');
+  var sec=cover?cover.closest('section'):null;
+  if(sec&&!document.getElementById('rmCtrlBar')){
+    var bar=document.createElement('div');bar.id='rmCtrlBar';bar.className='rm-ctrl';
+    var heart=ctrlBtn('rmHeartBtn','♡');heart.className='rm-heart';heart.title='加入收藏';
+    var shuffle=ctrlBtn('rmShuffleBtn','隨機');
+    var repeat=ctrlBtn('rmRepeatBtn','循環：關');
+    var volLabel=document.createElement('span');volLabel.textContent='音量';
+    var vol=document.createElement('input');vol.type='range';vol.id='rmVolume';vol.min='0';vol.max='100';vol.value='50';
+    var devSel=document.createElement('select');devSel.id='rmDeviceSel';
+    var devOpt=document.createElement('option');devOpt.value='';devOpt.textContent='裝置（點此載入）';devSel.appendChild(devOpt);
+    var devBtn=ctrlBtn('rmDeviceBtn','重新整理裝置');
+    bar.appendChild(heart);bar.appendChild(shuffle);bar.appendChild(repeat);
+    bar.appendChild(volLabel);bar.appendChild(vol);bar.appendChild(devSel);bar.appendChild(devBtn);
+    sec.appendChild(bar);
+    statusEl=document.createElement('p');statusEl.id='rmCtrlStatus';
+    statusEl.style.cssText='margin-top:8px;font-size:13px;color:#d4d4d4';
+    sec.appendChild(statusEl);
+    heart.addEventListener('click',toggleLike);
+    shuffle.addEventListener('click',function(){
+      RM.api('/me/player/shuffle?state='+(!player.shuffle),{method:'PUT'})
+        .then(function(){player.shuffle=!player.shuffle;syncButtons();})
+        .catch(handleErr);
+    });
+    repeat.addEventListener('click',function(){
+      var next=player.repeat==='off'?'context':(player.repeat==='context'?'track':'off');
+      RM.api('/me/player/repeat?state='+next,{method:'PUT'})
+        .then(function(){player.repeat=next;syncButtons();})
+        .catch(handleErr);
+    });
+    vol.addEventListener('pointerdown',function(){volDragging=true;});
+    vol.addEventListener('pointerup',function(){volDragging=false;});
+    vol.addEventListener('input',function(){
+      clearTimeout(volTimer);
+      var v=vol.value;
+      volTimer=setTimeout(function(){
+        RM.api('/me/player/volume?volume_percent='+encodeURIComponent(v),{method:'PUT'}).catch(handleErr);
+      },300);
+    });
+    devBtn.addEventListener('click',loadDevices);
+    devSel.addEventListener('focus',function(){if(devSel.options.length<=1)loadDevices();});
+    devSel.addEventListener('change',function(){
+      if(!devSel.value)return;
+      RM.api('/me/player',{method:'PUT',body:{device_ids:[devSel.value],play:player.isPlaying}})
+        .then(function(){setStatus('已切換播放裝置。');})
+        .catch(handleErr);
+    });
+  }
+  var fs=document.getElementById('fullscreenOverlay');
+  if(fs&&!document.getElementById('rmFsHeartBtn')){
+    var fsBar=document.createElement('div');fsBar.className='rm-ctrl';fsBar.style.justifyContent='center';
+    var fsHeart=ctrlBtn('rmFsHeartBtn','♡');fsHeart.className='rm-heart';fsHeart.title='加入收藏';
+    var fsShuffle=ctrlBtn('rmFsShuffleBtn','隨機');
+    var fsRepeat=ctrlBtn('rmFsRepeatBtn','循環：關');
+    fsBar.appendChild(fsHeart);fsBar.appendChild(fsShuffle);fsBar.appendChild(fsRepeat);
+    fs.appendChild(fsBar);
+    fsHeart.addEventListener('click',toggleLike);
+    fsShuffle.addEventListener('click',function(){var b=document.getElementById('rmShuffleBtn');if(b)b.click();});
+    fsRepeat.addEventListener('click',function(){var b=document.getElementById('rmRepeatBtn');if(b)b.click();});
+  }
+  attachSeek('npProgress');
+  attachSeek('fsProgress');
+}
+function syncButtons(){
+  [['rmShuffleBtn',player.shuffle],['rmFsShuffleBtn',player.shuffle]].forEach(function(pair){
+    var b=document.getElementById(pair[0]);if(b)b.classList.toggle('rm-on',!!pair[1]);});
+  var label='循環：'+(player.repeat==='off'?'關':(player.repeat==='context'?'全部':'單曲'));
+  ['rmRepeatBtn','rmFsRepeatBtn'].forEach(function(id){var b=document.getElementById(id);
+    if(b){b.textContent=label;b.classList.toggle('rm-on',player.repeat!=='off');}});
+  ['rmHeartBtn','rmFsHeartBtn'].forEach(function(id){var b=document.getElementById(id);
+    if(b){b.textContent=player.liked?'♥':'♡';b.classList.toggle('rm-liked',!!player.liked);
+      b.title=player.liked?'取消收藏':'加入收藏';}});
+}
+function loadDevices(){
+  var sel=document.getElementById('rmDeviceSel');if(!sel)return;
+  RM.api('/me/player/devices').then(function(d){
+    sel.innerHTML='';
+    var devices=(d&&d.devices)||[];
+    if(!devices.length){var o=document.createElement('option');o.value='';o.textContent='沒有可用裝置';sel.appendChild(o);return;}
+    devices.forEach(function(dev){
+      var o=document.createElement('option');o.value=dev.id;
+      o.textContent=dev.name+(dev.is_active?'（使用中）':'');
+      if(dev.is_active)o.selected=true;
+      sel.appendChild(o);
+    });
+  }).catch(handleErr);
+}
+function checkLiked(trackId){
+  if(!trackId)return;
+  RM.api('/me/tracks/contains?ids='+encodeURIComponent(trackId))
+    .then(function(d){player.liked=!!(d&&d[0]);syncButtons();})
+    .catch(function(e){if(e.status===403)handleErr(e);});
+}
+function toggleLike(){
+  if(!player.trackId){setStatus('目前沒有播放中的歌曲。');return;}
+  var method=player.liked?'DELETE':'PUT';
+  RM.api('/me/tracks?ids='+encodeURIComponent(player.trackId),{method:method})
+    .then(function(){player.liked=!player.liked;syncButtons();
+      setStatus(player.liked?'已加入收藏。':'已取消收藏。');})
+    .catch(handleErr);
+}
+function attachSeek(barId){
+  var inner=document.getElementById(barId);if(!inner||inner.dataset.rmSeek)return;
+  var bar=inner.parentElement;if(!bar)return;
+  inner.dataset.rmSeek='1';
+  bar.style.cursor='pointer';bar.title='點擊或拖曳跳轉';
+  var dragging=false;
+  function ratio(ev){var rect=bar.getBoundingClientRect();
+    return Math.min(1,Math.max(0,(ev.clientX-rect.left)/rect.width));}
+  function seek(ev){
+    if(!player.duration)return;
+    var pos=Math.round(ratio(ev)*player.duration);
+    RM.api('/me/player/seek?position_ms='+pos,{method:'PUT'})
+      .then(function(){setStatus('已跳轉至 '+Math.floor(pos/60000)+':'+String(Math.floor(pos/1000)%60).padStart(2,'0'));})
+      .catch(handleErr);
+  }
+  bar.addEventListener('pointerdown',function(ev){dragging=true;bar.setPointerCapture(ev.pointerId);});
+  bar.addEventListener('pointermove',function(ev){if(dragging)inner.style.width=(ratio(ev)*100)+'%';});
+  bar.addEventListener('pointerup',function(ev){if(dragging){dragging=false;seek(ev);}});
+}
+function pollPlayer(){
+  if(!RM.token())return;
+  RM.api('/me/player').then(function(d){
+    if(!d)return;
+    player.isPlaying=!!d.is_playing;
+    player.shuffle=!!d.shuffle_state;
+    player.repeat=d.repeat_state||'off';
+    if(d.item){player.duration=d.item.duration_ms||0;
+      if(d.item.id&&d.item.id!==player.trackId){player.trackId=d.item.id;player.liked=null;checkLiked(player.trackId);}}
+    var vol=document.getElementById('rmVolume');
+    if(vol&&!volDragging&&d.device&&typeof d.device.volume_percent==='number')vol.value=d.device.volume_percent;
+    syncButtons();
+  }).catch(function(){});
+}
+function init(){
+  buildControls();
+  pollPlayer();
+  setInterval(function(){buildControls();pollPlayer();},5000);
+}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 </script>
